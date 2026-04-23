@@ -1,0 +1,227 @@
+{
+  "startedAt": "2026-04-22T18:47:04.744Z",
+  "startedAtLocal": "4/22/2026, 11:47:04 AM",
+  "timeZone": "America/Los_Angeles",
+  "utcOffsetMinutes": -420,
+  "condition": "testing new exponential setup, just had caffeine",
+  "notes": "testing new exponential setup, just had caffeine",
+  "config": {
+    "numTrials": 25,
+    "minWait": 250,
+    "expectedWait": 800,
+    "distribution": "exponential"
+  },
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+  "trials": [
+    {
+      "trial": 1,
+      "rtMs": 488.8,
+      "falseStart": false,
+      "waitedMs": 302,
+      "plannedWaitMs": 302,
+      "at": "2026-04-22T18:47:05.533Z"
+    },
+    {
+      "trial": 2,
+      "rtMs": 228.2,
+      "falseStart": false,
+      "waitedMs": 388,
+      "plannedWaitMs": 388,
+      "at": "2026-04-22T18:47:06.947Z"
+    },
+    {
+      "trial": 3,
+      "rtMs": 219.88,
+      "falseStart": false,
+      "waitedMs": 450,
+      "plannedWaitMs": 450,
+      "at": "2026-04-22T18:47:08.414Z"
+    },
+    {
+      "trial": 4,
+      "rtMs": 249.6,
+      "falseStart": false,
+      "waitedMs": 925,
+      "plannedWaitMs": 925,
+      "at": "2026-04-22T18:47:10.385Z"
+    },
+    {
+      "trial": 5,
+      "rtMs": 285.8,
+      "falseStart": false,
+      "waitedMs": 383,
+      "plannedWaitMs": 383,
+      "at": "2026-04-22T18:47:11.854Z"
+    },
+    {
+      "trial": 6,
+      "rtMs": 222.5,
+      "falseStart": false,
+      "waitedMs": 711,
+      "plannedWaitMs": 711,
+      "at": "2026-04-22T18:47:13.583Z"
+    },
+    {
+      "trial": 7,
+      "rtMs": 211.78,
+      "falseStart": false,
+      "waitedMs": 1321,
+      "plannedWaitMs": 1321,
+      "at": "2026-04-22T18:47:15.914Z"
+    },
+    {
+      "trial": 8,
+      "rtMs": 226.2,
+      "falseStart": false,
+      "waitedMs": 984,
+      "plannedWaitMs": 984,
+      "at": "2026-04-22T18:47:17.920Z"
+    },
+    {
+      "trial": 9,
+      "rtMs": 377.2,
+      "falseStart": false,
+      "waitedMs": 317,
+      "plannedWaitMs": 317,
+      "at": "2026-04-22T18:47:19.413Z"
+    },
+    {
+      "trial": 10,
+      "rtMs": 231.79,
+      "falseStart": false,
+      "waitedMs": 545,
+      "plannedWaitMs": 545,
+      "at": "2026-04-22T18:47:20.992Z"
+    },
+    {
+      "trial": 11,
+      "rtMs": 246.74,
+      "falseStart": false,
+      "waitedMs": 417,
+      "plannedWaitMs": 417,
+      "at": "2026-04-22T18:47:22.457Z"
+    },
+    {
+      "trial": 12,
+      "rtMs": 257.42,
+      "falseStart": false,
+      "waitedMs": 2272,
+      "plannedWaitMs": 2272,
+      "at": "2026-04-22T18:47:25.784Z"
+    },
+    {
+      "trial": 13,
+      "rtMs": 233,
+      "falseStart": false,
+      "waitedMs": 1311,
+      "plannedWaitMs": 1311,
+      "at": "2026-04-22T18:47:28.127Z"
+    },
+    {
+      "trial": 14,
+      "rtMs": 245.45,
+      "falseStart": false,
+      "waitedMs": 2044,
+      "plannedWaitMs": 2044,
+      "at": "2026-04-22T18:47:31.218Z"
+    },
+    {
+      "trial": 15,
+      "rtMs": 248,
+      "falseStart": false,
+      "waitedMs": 1008,
+      "plannedWaitMs": 1008,
+      "at": "2026-04-22T18:47:33.270Z"
+    },
+    {
+      "trial": 16,
+      "rtMs": 239,
+      "falseStart": false,
+      "waitedMs": 938,
+      "plannedWaitMs": 938,
+      "at": "2026-04-22T18:47:35.244Z"
+    },
+    {
+      "trial": 17,
+      "rtMs": 244.4,
+      "falseStart": false,
+      "waitedMs": 618,
+      "plannedWaitMs": 618,
+      "at": "2026-04-22T18:47:36.908Z"
+    },
+    {
+      "trial": 18,
+      "rtMs": 243.2,
+      "falseStart": false,
+      "waitedMs": 404,
+      "plannedWaitMs": 404,
+      "at": "2026-04-22T18:47:38.358Z"
+    },
+    {
+      "trial": 19,
+      "rtMs": 230.59,
+      "falseStart": false,
+      "waitedMs": 637,
+      "plannedWaitMs": 637,
+      "at": "2026-04-22T18:47:40.024Z"
+    },
+    {
+      "trial": 20,
+      "rtMs": 244.3,
+      "falseStart": false,
+      "waitedMs": 642,
+      "plannedWaitMs": 642,
+      "at": "2026-04-22T18:47:41.713Z"
+    },
+    {
+      "trial": 21,
+      "rtMs": 225.2,
+      "falseStart": false,
+      "waitedMs": 508,
+      "plannedWaitMs": 508,
+      "at": "2026-04-22T18:47:43.243Z"
+    },
+    {
+      "trial": 22,
+      "rtMs": 224.4,
+      "falseStart": false,
+      "waitedMs": 321,
+      "plannedWaitMs": 321,
+      "at": "2026-04-22T18:47:44.585Z"
+    },
+    {
+      "trial": 23,
+      "rtMs": 234.1,
+      "falseStart": false,
+      "waitedMs": 2334,
+      "plannedWaitMs": 2334,
+      "at": "2026-04-22T18:47:47.953Z"
+    },
+    {
+      "trial": 24,
+      "rtMs": 283.14,
+      "falseStart": false,
+      "waitedMs": 368,
+      "plannedWaitMs": 368,
+      "at": "2026-04-22T18:47:49.406Z"
+    },
+    {
+      "trial": 25,
+      "rtMs": 242.9,
+      "falseStart": false,
+      "waitedMs": 344,
+      "plannedWaitMs": 344,
+      "at": "2026-04-22T18:47:50.790Z"
+    }
+  ],
+  "endedAt": "2026-04-22T18:47:51.592Z",
+  "summary": {
+    "mean": 255.34359999999998,
+    "median": 242.9,
+    "min": 211.78,
+    "max": 488.8,
+    "sd": 57.24678142079256,
+    "falseStarts": 0,
+    "validTrials": 25
+  }
+}

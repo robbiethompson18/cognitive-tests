@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+import http.server
+import json
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+PORT = 8765
+REPO_DIR = Path(__file__).resolve().parent
+RESULTS_DIR = REPO_DIR / "results"
+ACTIVITIES_FILE = RESULTS_DIR / "activities.jsonl"
+
+SAFE_TS_RE = re.compile(r"[^a-zA-Z0-9\-]")
+
+# Activity parsing: regex-driven best-effort extraction of (a) the time the
+# event happened, relative to "now", and (b) a category. Applied on read so
+# regex updates immediately affect existing entries.
+
+# 12h time. Colon is optional so "11am", "11:30am", and compressed "810pm" /
+# "1030pm" all match. With `\d{1,2}` greedy + optional `(\d{2})` group the
+# regex engine backtracks correctly: "810pm" → h=8, m=10.
+TIME_12H_RE = re.compile(r"\b(\d{1,2})(?::?(\d{2}))?\s*(am|pm)\b", re.IGNORECASE)
+TIME_24H_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+
+DAY_OFFSETS = [
+    ("last night", -1),
+    ("yesterday", -1),
+    ("yest", -1),
+    ("yday", -1),
+    ("y'day", -1),
+    ("y", -1),
+    ("today", 0),
+    ("this morning", 0),
+    ("this afternoon", 0),
+    ("tonight", 0),
+]
+
+CATEGORIES = [
+    ("run",        "🏃",  r"\b(jog|jogging|jogged|run|running|ran)\b"),
+    ("walk",       "🚶",  r"\b(walk|walking|walked)\b"),
+    ("yoga",       "🧘",  r"\byoga\b"),
+    ("lift",       "🏋️",  r"\b(lift|lifting|lifted|weights?|workout|worked\s*out|gym)\b"),
+    ("sports",     "⚽",  r"\b(basketball|tennis|spikeball)\b"),
+    ("spa",        "🧖",  r"\b(sauna|massage)\b"),
+    ("meal",       "🍽️",  r"\b(breakfast|bfast|brunch|lunch|dinner|supper|snack|meal)\b"),
+    ("stim",       "☕",  r"\b(tea|coffee|espresso|latte|mate|yerba|caffeine)\b"),
+    ("supplement", "💊",  r"\b(magnesium|beta[-\s]?alanine|b[-\s]?a|citicoline|creatine|collagen)\b"),
+    ("cannabis",   "🌿",  r"\b(weed|dope|marijuana|cannabis|thc|joint|blunt)\b"),
+]
+
+
+def _parse_time_of_day(text):
+    m = TIME_12H_RE.search(text)
+    if m:
+        h, mm, ap = int(m.group(1)), int(m.group(2) or 0), m.group(3).lower()
+        if not (1 <= h <= 12 and 0 <= mm <= 59):
+            return None
+        if ap == "pm" and h != 12:
+            h += 12
+        if ap == "am" and h == 12:
+            h = 0
+        return (h, mm)
+    m = TIME_24H_RE.search(text)
+    if m:
+        return (int(m.group(1)), int(m.group(2)))
+    return None
+
+
+def _parse_day_offset(text):
+    lowered = text.lower()
+    for kw, off in DAY_OFFSETS:
+        if re.search(r"\b" + re.escape(kw) + r"\b", lowered):
+            return off
+    return None
+
+
+def _parse_category(text):
+    for name, emoji, pattern in CATEGORIES:
+        if re.search(pattern, text, re.IGNORECASE):
+            return name, emoji
+    return None, None
+
+
+def enrich_activity(entry, now_local):
+    """Add 'when' (ISO UTC or None), 'category', 'emoji' to an entry dict."""
+    text = entry.get("text", "")
+    tod = _parse_time_of_day(text)
+    day_off = _parse_day_offset(text)
+    when = None
+    if tod is not None:
+        base = now_local.date()
+        if day_off is not None:
+            base = base + timedelta(days=day_off)
+        dt = datetime(base.year, base.month, base.day, tod[0], tod[1], tzinfo=now_local.tzinfo)
+        # With no explicit day qualifier, "11am" at 10:55am should mean today's
+        # 11am (5 min in the future, likely clock jitter or "about to"). More
+        # than 10 minutes in the future → assume yesterday.
+        if day_off is None and dt > now_local + timedelta(minutes=10):
+            dt -= timedelta(days=1)
+        when = dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    cat, emoji = _parse_category(text)
+    return {**entry, "when": when, "category": cat, "emoji": emoji}
+
+
+def effective_time(enriched):
+    """Time used for filtering/sorting: parsed event time if present, else logged."""
+    iso = enriched.get("when") or enriched.get("at")
+    if not iso:
+        return None
+    return datetime.fromisoformat(iso.replace("Z", "+00:00"))
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(REPO_DIR), **kwargs)
+
+    def do_GET(self):
+        if self.path == "/health":
+            return self._json(200, {"ok": True})
+        if self.path.split("?", 1)[0] == "/activities":
+            return self._get_activities()
+        return super().do_GET()
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length).decode("utf-8") if length else ""
+        try:
+            body = json.loads(raw) if raw else {}
+        except Exception as e:
+            return self._json(400, {"error": f"invalid json: {e}"})
+        if self.path == "/save":
+            return self._save_session(body)
+        if self.path == "/activity":
+            return self._add_activity(body)
+        if self.path == "/activity/delete":
+            return self._delete_activity(body)
+        return self._json(404, {"error": "not found"})
+
+    def _save_session(self, body):
+        started = SAFE_TS_RE.sub("-", body.get("startedAt") or "unknown")
+        name = f"rt_{started}.json"
+        RESULTS_DIR.mkdir(exist_ok=True)
+        path = RESULTS_DIR / name
+        path.write_text(json.dumps(body, indent=2))
+        return self._json(200, {"ok": True, "path": str(path.relative_to(REPO_DIR))})
+
+    def _add_activity(self, body):
+        text = (body.get("text") or "").strip()
+        if not text:
+            return self._json(400, {"error": "empty text"})
+        now = datetime.now(timezone.utc)
+        entry = {
+            "at": now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z",
+            "text": text,
+        }
+        RESULTS_DIR.mkdir(exist_ok=True)
+        with ACTIVITIES_FILE.open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+        enriched = enrich_activity(entry, datetime.now().astimezone())
+        return self._json(200, {"ok": True, "activity": enriched})
+
+    def _delete_activity(self, body):
+        at = body.get("at")
+        if not at:
+            return self._json(400, {"error": "missing 'at'"})
+        if not ACTIVITIES_FILE.exists():
+            return self._json(404, {"error": "no activities file"})
+        kept = []
+        removed = 0
+        for line in ACTIVITIES_FILE.read_text().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except Exception:
+                kept.append(line)
+                continue
+            if entry.get("at") == at:
+                removed += 1
+            else:
+                kept.append(json.dumps(entry))
+        if removed == 0:
+            return self._json(404, {"error": "no matching entry"})
+        ACTIVITIES_FILE.write_text("\n".join(kept) + ("\n" if kept else ""))
+        return self._json(200, {"ok": True, "removed": removed})
+
+    def _get_activities(self):
+        # Return entries from the last 24h, ordered oldest→newest by effective
+        # time (parsed event time when available, else logged-at). All times are
+        # computed in the server's local timezone — which matches the user's,
+        # since the server runs on their laptop.
+        now_local = datetime.now().astimezone()
+        cutoff = now_local - timedelta(hours=24)
+        out = []
+        if ACTIVITIES_FILE.exists():
+            for line in ACTIVITIES_FILE.read_text().splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except Exception:
+                    continue
+                enriched = enrich_activity(entry, now_local)
+                eff = effective_time(enriched)
+                if eff is None or eff < cutoff:
+                    continue
+                out.append(enriched)
+        out.sort(key=lambda e: effective_time(e))
+        return self._json(200, {"activities": out})
+
+    def _json(self, code, obj):
+        payload = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write(f"{self.address_string()} - {fmt % args}\n")
+
+
+def main():
+    addr = ("127.0.0.1", PORT)
+    with http.server.ThreadingHTTPServer(addr, Handler) as httpd:
+        print(f"cognitive-tests server on http://{addr[0]}:{addr[1]}", flush=True)
+        httpd.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,238 @@
+{
+  "startedAt": "2026-04-22T18:08:16.091Z",
+  "startedAtLocal": "4/22/2026, 11:08:16 AM",
+  "timeZone": "America/Los_Angeles",
+  "utcOffsetMinutes": -420,
+  "condition": "pre caffeine",
+  "notes": "creatine, beta alanine, and magnesium last night",
+  "hardware": {
+    "display": "external monitor",
+    "input": "keyboard"
+  },
+  "config": {
+    "numTrials": 25,
+    "minWait": 500,
+    "maxWait": 1500
+  },
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+  "trials": [
+    {
+      "trial": 1,
+      "rtMs": 337.1,
+      "falseStart": false,
+      "waitedMs": 544,
+      "plannedWaitMs": 544,
+      "at": "2026-04-22T18:08:16.988Z"
+    },
+    {
+      "trial": 2,
+      "rtMs": null,
+      "falseStart": true,
+      "waitedMs": 404,
+      "plannedWaitMs": 1183,
+      "at": "2026-04-22T18:08:18.194Z"
+    },
+    {
+      "trial": 2,
+      "rtMs": 308.92,
+      "falseStart": false,
+      "waitedMs": 1372,
+      "plannedWaitMs": 1372,
+      "at": "2026-04-22T18:08:21.077Z"
+    },
+    {
+      "trial": 3,
+      "rtMs": 292.7,
+      "falseStart": false,
+      "waitedMs": 829,
+      "plannedWaitMs": 829,
+      "at": "2026-04-22T18:08:22.994Z"
+    },
+    {
+      "trial": 4,
+      "rtMs": 235.8,
+      "falseStart": false,
+      "waitedMs": 880,
+      "plannedWaitMs": 880,
+      "at": "2026-04-22T18:08:24.904Z"
+    },
+    {
+      "trial": 5,
+      "rtMs": 243.1,
+      "falseStart": false,
+      "waitedMs": 853,
+      "plannedWaitMs": 853,
+      "at": "2026-04-22T18:08:26.795Z"
+    },
+    {
+      "trial": 6,
+      "rtMs": 270.6,
+      "falseStart": false,
+      "waitedMs": 1325,
+      "plannedWaitMs": 1325,
+      "at": "2026-04-22T18:08:29.189Z"
+    },
+    {
+      "trial": 7,
+      "rtMs": 279.53,
+      "falseStart": false,
+      "waitedMs": 822,
+      "plannedWaitMs": 822,
+      "at": "2026-04-22T18:08:31.081Z"
+    },
+    {
+      "trial": 8,
+      "rtMs": 257.53,
+      "falseStart": false,
+      "waitedMs": 725,
+      "plannedWaitMs": 725,
+      "at": "2026-04-22T18:08:32.859Z"
+    },
+    {
+      "trial": 9,
+      "rtMs": 248.09,
+      "falseStart": false,
+      "waitedMs": 737,
+      "plannedWaitMs": 737,
+      "at": "2026-04-22T18:08:34.633Z"
+    },
+    {
+      "trial": 10,
+      "rtMs": 235.76,
+      "falseStart": false,
+      "waitedMs": 817,
+      "plannedWaitMs": 817,
+      "at": "2026-04-22T18:08:36.487Z"
+    },
+    {
+      "trial": 11,
+      "rtMs": 246.8,
+      "falseStart": false,
+      "waitedMs": 1240,
+      "plannedWaitMs": 1240,
+      "at": "2026-04-22T18:08:38.765Z"
+    },
+    {
+      "trial": 12,
+      "rtMs": 251.17,
+      "falseStart": false,
+      "waitedMs": 895,
+      "plannedWaitMs": 895,
+      "at": "2026-04-22T18:08:40.703Z"
+    },
+    {
+      "trial": 13,
+      "rtMs": 237.7,
+      "falseStart": false,
+      "waitedMs": 1238,
+      "plannedWaitMs": 1238,
+      "at": "2026-04-22T18:08:42.973Z"
+    },
+    {
+      "trial": 14,
+      "rtMs": 285.2,
+      "falseStart": false,
+      "waitedMs": 1459,
+      "plannedWaitMs": 1459,
+      "at": "2026-04-22T18:08:45.504Z"
+    },
+    {
+      "trial": 15,
+      "rtMs": 244.1,
+      "falseStart": false,
+      "waitedMs": 1335,
+      "plannedWaitMs": 1335,
+      "at": "2026-04-22T18:08:47.880Z"
+    },
+    {
+      "trial": 16,
+      "rtMs": 226.1,
+      "falseStart": false,
+      "waitedMs": 1317,
+      "plannedWaitMs": 1317,
+      "at": "2026-04-22T18:08:50.212Z"
+    },
+    {
+      "trial": 17,
+      "rtMs": 262.37,
+      "falseStart": false,
+      "waitedMs": 897,
+      "plannedWaitMs": 897,
+      "at": "2026-04-22T18:08:52.165Z"
+    },
+    {
+      "trial": 18,
+      "rtMs": 244.2,
+      "falseStart": false,
+      "waitedMs": 1344,
+      "plannedWaitMs": 1344,
+      "at": "2026-04-22T18:08:54.547Z"
+    },
+    {
+      "trial": 19,
+      "rtMs": 636.09,
+      "falseStart": false,
+      "waitedMs": 736,
+      "plannedWaitMs": 736,
+      "at": "2026-04-22T18:08:56.722Z"
+    },
+    {
+      "trial": 20,
+      "rtMs": 248.91,
+      "falseStart": false,
+      "waitedMs": 1210,
+      "plannedWaitMs": 1210,
+      "at": "2026-04-22T18:08:58.968Z"
+    },
+    {
+      "trial": 21,
+      "rtMs": 254.18,
+      "falseStart": false,
+      "waitedMs": 1145,
+      "plannedWaitMs": 1145,
+      "at": "2026-04-22T18:09:01.157Z"
+    },
+    {
+      "trial": 22,
+      "rtMs": 277.16,
+      "falseStart": false,
+      "waitedMs": 918,
+      "plannedWaitMs": 918,
+      "at": "2026-04-22T18:09:03.147Z"
+    },
+    {
+      "trial": 23,
+      "rtMs": 235.8,
+      "falseStart": false,
+      "waitedMs": 1206,
+      "plannedWaitMs": 1206,
+      "at": "2026-04-22T18:09:05.388Z"
+    },
+    {
+      "trial": 24,
+      "rtMs": 244.08,
+      "falseStart": false,
+      "waitedMs": 1188,
+      "plannedWaitMs": 1188,
+      "at": "2026-04-22T18:09:07.613Z"
+    },
+    {
+      "trial": 25,
+      "rtMs": 225.4,
+      "falseStart": false,
+      "waitedMs": 818,
+      "plannedWaitMs": 818,
+      "at": "2026-04-22T18:09:09.445Z"
+    }
+  ],
+  "endedAt": "2026-04-22T18:09:10.247Z",
+  "summary": {
+    "mean": 273.13559999999995,
+    "median": 248.91,
+    "min": 225.4,
+    "max": 636.09,
+    "sd": 78.5281861794859,
+    "falseStarts": 1,
+    "validTrials": 25
+  }
+}

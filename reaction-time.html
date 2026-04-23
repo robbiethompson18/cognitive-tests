@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Reaction Time Test</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #setup, #results { padding: 24px; max-width: 720px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+  #stage {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    font-size: 2rem; color: white; user-select: none; cursor: pointer;
+    background: #333;
+  }
+  #stage.waiting { background: #8b1a1a; }   /* red: do not click */
+  #stage.go      { background: #1e8b3a; }   /* green: click now */
+  #stage.idle    { background: #333; }
+  #stage.tooEarly { background: #c77700; }
+  label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  input, textarea, button, select {
+    font: inherit; padding: 8px 12px; border: 1px solid #bbb; border-radius: 6px;
+    box-sizing: border-box;
+  }
+  input, textarea, select { width: 100%; }
+  textarea { min-height: 64px; resize: vertical; }
+  button { cursor: pointer; background: #1e6fd9; color: white; border-color: #1e6fd9; }
+  button:hover { background: #1857ac; }
+  button.secondary { background: white; color: #333; border-color: #bbb; }
+  button.secondary:hover { background: #f0f0f0; }
+  .row { display: flex; gap: 12px; margin-top: 16px; }
+  .row > * { flex: 1; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  .muted { color: #777; font-size: 0.9rem; }
+  h1 { margin-top: 0; }
+  pre { background: #f4f4f4; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+  .today-panel {
+    background: #fafafa; border: 1px solid #eee; border-radius: 8px;
+    padding: 12px 16px; margin: 16px 0;
+  }
+  .today-panel h3 { margin: 0 0 8px; font-size: 1rem; }
+  .today-panel .empty { color: #999; font-size: 0.9rem; font-style: italic; padding: 4px 0 8px; }
+  .activity-table {
+    width: 100%; border-collapse: collapse; margin: 0 0 10px;
+    font-size: 0.9rem; font-variant-numeric: tabular-nums;
+  }
+  .activity-table th {
+    text-align: left; font-weight: 600; color: #888; font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 8px 4px 0;
+    border-bottom: 1px solid #eee;
+  }
+  .activity-table td { padding: 4px 8px 4px 0; border-bottom: 1px solid #f3f3f3; }
+  .activity-table tr:last-child td { border-bottom: none; }
+  .activity-table .col-logged { color: #777; width: 1%; white-space: nowrap; }
+  .activity-table .col-when   { color: #333; width: 1%; white-space: nowrap; }
+  .activity-table .col-when.unknown { color: #bbb; }
+  .activity-table .col-cat    { width: 1%; text-align: center; font-size: 1.05rem; }
+  .activity-table .col-text   { word-break: break-word; }
+  .activity-table .col-del    { width: 1%; text-align: right; }
+  .del-btn {
+    background: transparent; border: none; color: #bbb; cursor: pointer;
+    font-size: 1.1rem; line-height: 1; padding: 0 4px; border-radius: 4px;
+  }
+  .del-btn:hover { color: #b30000; background: #fee; }
+  .activity-row { display: flex; gap: 8px; }
+  .activity-row input { flex: 1; }
+  .activity-row button { flex: 0 0 auto; }
+</style>
+</head>
+<body>
+
+<div id="serverError" style="display:none; padding:24px; max-width:720px; margin:0 auto;">
+  <h1>Local server not running</h1>
+  <p>This page is served by a small local process so that results get saved automatically into <code>results/</code>. Start it with one of:</p>
+  <pre>launchctl kickstart -k gui/$(id -u)/com.robbie.cognitive-tests
+# or for a one-off:
+cd /Users/robbie/repos/cognitive-tests && python3 server.py</pre>
+  <p>Then reload <a href="http://localhost:8765/reaction-time.html">http://localhost:8765/reaction-time.html</a>.</p>
+</div>
+
+<div id="setup" style="display:none">
+  <h1>Reaction Time Test</h1>
+  <p class="muted">
+    Click <strong>Start</strong>. The screen will turn <span style="color:#8b1a1a"><strong>red</strong></span>
+    — wait. When it turns <span style="color:#1e8b3a"><strong>green</strong></span>, click as fast as you can.
+    Clicking during red counts as a false start and that trial is retried.
+  </p>
+
+  <section class="today-panel" data-role="today">
+    <h3>Last 24 hours</h3>
+    <div class="activity-container"></div>
+    <div class="activity-row">
+      <input class="activity-input" placeholder="e.g. mate 11am, jog this morning, magnesium yest 11pm" />
+      <button class="activity-log-btn secondary">Log</button>
+    </div>
+  </section>
+
+  <label for="notes">Session notes (optional)</label>
+  <textarea id="notes" placeholder="anything about this specific run — e.g. baseline, post-caffeine, feeling groggy"></textarea>
+
+  <div class="row">
+    <div>
+      <label for="numTrials">Trials</label>
+      <input id="numTrials" type="number" min="1" max="50" value="25" />
+    </div>
+    <div>
+      <label for="minWait">Min wait (ms)</label>
+      <input id="minWait" type="number" min="0" max="10000" value="250" />
+    </div>
+    <div>
+      <label for="expectedWait">Expected wait (ms)</label>
+      <input id="expectedWait" type="number" min="50" max="15000" value="800" />
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="startBtn">Start</button>
+  </div>
+</div>
+
+<div id="stage" class="idle" style="display:none">Click to begin trial 1</div>
+
+<div id="results" style="display:none">
+  <h1>Results</h1>
+  <div id="summary"></div>
+  <table id="trialTable">
+    <thead><tr><th>#</th><th>RT (ms)</th><th>False start</th><th>Waited (ms)</th><th>Time</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div id="saveStatus" class="muted" style="margin-top:12px"></div>
+
+  <section class="today-panel" data-role="today">
+    <h3>Last 24 hours</h3>
+    <div class="activity-container"></div>
+    <div class="activity-row">
+      <input class="activity-input" placeholder="log what you did" />
+      <button class="activity-log-btn secondary">Log</button>
+    </div>
+  </section>
+
+  <div class="row">
+    <button id="againBtn">Run another session</button>
+    <button id="downloadBtn" class="secondary">Download JSON (backup)</button>
+  </div>
+  <h3>Raw JSON</h3>
+  <pre id="rawJson"></pre>
+</div>
+
+<script>
+(async () => {
+  const setupEl    = document.getElementById('setup');
+  const errorEl    = document.getElementById('serverError');
+  const stageEl    = document.getElementById('stage');
+  const resultsEl  = document.getElementById('results');
+  const startBtn   = document.getElementById('startBtn');
+  const downloadBtn= document.getElementById('downloadBtn');
+  const againBtn   = document.getElementById('againBtn');
+  const tbody      = document.querySelector('#trialTable tbody');
+  const summaryEl  = document.getElementById('summary');
+  const rawJsonEl  = document.getElementById('rawJson');
+  const saveStatusEl = document.getElementById('saveStatus');
+
+  const healthy = location.protocol !== 'file:' && await fetch('/health')
+    .then(r => r.ok).catch(() => false);
+  if (!healthy) {
+    errorEl.style.display = 'block';
+    return;
+  }
+  setupEl.style.display = 'block';
+
+  let state = 'idle'; // idle | waiting | go | done
+  let waitTimer = null;
+  let trialStart = 0;   // performance.now() when stage turned green
+  let waitStart = 0;    // performance.now() when red phase began
+  let plannedWait = 0;
+  let trialIdx = 0;
+  let numTrials = 5;
+  let minWait = 250, expectedWait = 800;
+  let session = null;   // built in startSession()
+
+  function startSession() {
+    const notes = document.getElementById('notes').value.trim();
+    numTrials = Math.max(1, parseInt(document.getElementById('numTrials').value, 10) || 5);
+    minWait = parseInt(document.getElementById('minWait').value, 10) || 250;
+    expectedWait = parseInt(document.getElementById('expectedWait').value, 10) || 800;
+    if (expectedWait <= minWait) { alert('Expected wait must be > min wait'); return; }
+
+    session = {
+      startedAt: new Date().toISOString(),
+      startedAtLocal: new Date().toLocaleString(),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      utcOffsetMinutes: -new Date().getTimezoneOffset(),
+      notes,
+      config: { numTrials, minWait, expectedWait, distribution: 'exponential' },
+      userAgent: navigator.userAgent,
+      trials: [],
+    };
+
+    trialIdx = 0;
+    setupEl.style.display = 'none';
+    stageEl.style.display = 'flex';
+    runCountdown(armTrial);
+  }
+
+  function runCountdown(onDone) {
+    state = 'countdown';
+    stageEl.className = 'idle';
+    let n = 3;
+    stageEl.textContent = n;
+    const tick = () => {
+      n -= 1;
+      if (n > 0) {
+        stageEl.textContent = n;
+        setTimeout(tick, 1000);
+      } else {
+        onDone();
+      }
+    };
+    setTimeout(tick, 1000);
+  }
+
+  function armTrial() {
+    stageEl.className = 'waiting';
+    stageEl.textContent = 'Wait for green…';
+    state = 'waiting';
+    // Shifted exponential foreperiod: wait = minWait + Exp(mean = expectedWait - minWait).
+    // Memoryless above minWait → constant hazard → no anticipation cue.
+    plannedWait = Math.floor(minWait - Math.log(1 - Math.random()) * (expectedWait - minWait));
+    waitStart = performance.now();
+    waitTimer = setTimeout(() => {
+      // Align the "go" signal to a frame boundary: the rAF callback's
+      // timestamp is the start of the frame in which our style change
+      // will be painted, which is much closer to when the pixel actually
+      // turns green than setTimeout's fire time.
+      requestAnimationFrame((frameTs) => {
+        state = 'go';
+        stageEl.className = 'go';
+        stageEl.textContent = 'CLICK!';
+        trialStart = frameTs;
+      });
+    }, plannedWait);
+  }
+
+  function onStageClick() {
+    const now = performance.now();
+    if (state === 'waiting') {
+      clearTimeout(waitTimer);
+      const waited = now - waitStart;
+      session.trials.push({
+        trial: trialIdx + 1,
+        rtMs: null,
+        falseStart: true,
+        waitedMs: Math.round(waited),
+        plannedWaitMs: plannedWait,
+        at: new Date().toISOString(),
+      });
+      state = 'feedback';
+      stageEl.className = 'tooEarly';
+      stageEl.textContent = 'Too early!';
+      setTimeout(armTrial, 1200);
+      return;
+    }
+    if (state === 'go') {
+      const rt = now - trialStart;
+      session.trials.push({
+        trial: trialIdx + 1,
+        rtMs: Math.round(rt * 100) / 100,
+        falseStart: false,
+        waitedMs: plannedWait,
+        plannedWaitMs: plannedWait,
+        at: new Date().toISOString(),
+      });
+      trialIdx += 1;
+      state = 'feedback';
+      stageEl.className = 'idle';
+      stageEl.textContent = `${Math.round(rt)} ms — ${trialIdx}/${numTrials}`;
+      setTimeout(trialIdx >= numTrials ? finishSession : armTrial, 800);
+      return;
+    }
+    // ignore clicks during 'idle' or 'feedback'
+  }
+
+  function finishSession() {
+    session.endedAt = new Date().toISOString();
+    const valid = session.trials.filter(t => !t.falseStart).map(t => t.rtMs);
+    const falseStarts = session.trials.filter(t => t.falseStart).length;
+    const stats = summarize(valid);
+    session.summary = { ...stats, falseStarts, validTrials: valid.length };
+
+    stageEl.style.display = 'none';
+    resultsEl.style.display = 'block';
+
+    tbody.innerHTML = '';
+    for (const t of session.trials) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${t.trial}</td>
+        <td>${t.rtMs ?? '—'}</td>
+        <td>${t.falseStart ? 'yes' : ''}</td>
+        <td>${t.waitedMs}</td>
+        <td>${new Date(t.at).toLocaleTimeString()}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    summaryEl.innerHTML = `
+      <p><strong>Notes:</strong> ${escapeHtml(session.notes) || '<em>none</em>'}</p>
+      <p>
+        <strong>Mean:</strong> ${stats.mean?.toFixed(1) ?? '—'} ms
+        &nbsp; <strong>Median:</strong> ${stats.median?.toFixed(1) ?? '—'} ms
+        &nbsp; <strong>Min:</strong> ${stats.min?.toFixed(1) ?? '—'}
+        &nbsp; <strong>Max:</strong> ${stats.max?.toFixed(1) ?? '—'}
+        &nbsp; <strong>SD:</strong> ${stats.sd?.toFixed(1) ?? '—'}
+        &nbsp; <strong>False starts:</strong> ${falseStarts}
+      </p>
+    `;
+    rawJsonEl.textContent = JSON.stringify(session, null, 2);
+    loadActivities();
+    autoSave();
+  }
+
+  async function autoSave() {
+    saveStatusEl.textContent = 'Saving…';
+    saveStatusEl.style.color = '';
+    try {
+      const resp = await fetch('/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(session),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      saveStatusEl.textContent = `Saved → ${data.path}`;
+      saveStatusEl.style.color = '#1e8b3a';
+    } catch (e) {
+      saveStatusEl.textContent = `Auto-save failed (${e.message}). Use the Download button as backup.`;
+      saveStatusEl.style.color = '#b30000';
+    }
+  }
+
+  function summarize(xs) {
+    if (!xs.length) return { mean: null, median: null, min: null, max: null, sd: null };
+    const sorted = [...xs].sort((a, b) => a - b);
+    const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const median = sorted.length % 2
+      ? sorted[(sorted.length - 1) / 2]
+      : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+    const variance = xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length;
+    return {
+      mean, median, min: sorted[0], max: sorted[sorted.length - 1],
+      sd: Math.sqrt(variance),
+    };
+  }
+
+  function escapeHtml(s) {
+    return (s || '').replace(/[&<>"']/g, c => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[c]));
+  }
+
+  function download() {
+    const ts = session.startedAt.replace(/[:.]/g, '-');
+    const name = `rt_${ts}.json`;
+    const blob = new Blob([JSON.stringify(session, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a);
+    a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function fmtRelTime(iso) {
+    if (!iso) return { text: '—', unknown: true };
+    const d = new Date(iso);
+    const now = new Date();
+    const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const dayDiff = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (dayDiff === 0) return { text: t };
+    if (dayDiff === 1) return { text: `Yest ${t}` };
+    if (dayDiff === -1) return { text: `Tmrw ${t}` };
+    return { text: `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${t}` };
+  }
+
+  function renderActivities(activities) {
+    const html = activities.length
+      ? `<table class="activity-table">
+          <thead><tr>
+            <th>Logged</th><th>Activity</th><th>When</th><th>Cat</th><th></th>
+          </tr></thead>
+          <tbody>
+            ${activities.map(a => {
+              const logged = fmtRelTime(a.at);
+              const when = fmtRelTime(a.when);
+              return `<tr data-at="${escapeHtml(a.at)}">
+                <td class="col-logged">${logged.text}</td>
+                <td class="col-text">${escapeHtml(a.text)}</td>
+                <td class="col-when${when.unknown ? ' unknown' : ''}">${when.text}</td>
+                <td class="col-cat" title="${escapeHtml(a.category || '')}">${a.emoji || ''}</td>
+                <td class="col-del"><button class="del-btn" title="Delete">×</button></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`
+      : '<div class="empty">nothing logged in the last 24h</div>';
+    document.querySelectorAll('.activity-container').forEach(el => { el.innerHTML = html; });
+  }
+
+  async function loadActivities() {
+    try {
+      const resp = await fetch('/activities');
+      if (!resp.ok) return;
+      const { activities } = await resp.json();
+      renderActivities(activities);
+    } catch (_) { /* silently ignore */ }
+  }
+
+  async function logActivity(panel) {
+    const input = panel.querySelector('.activity-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const btn = panel.querySelector('.activity-log-btn');
+    btn.disabled = true;
+    try {
+      const resp = await fetch('/activity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      input.value = '';
+      await loadActivities();
+    } catch (e) {
+      alert(`Failed to log activity: ${e.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function deleteActivity(at) {
+    try {
+      const resp = await fetch('/activity/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ at }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      await loadActivities();
+    } catch (e) {
+      alert(`Failed to delete: ${e.message}`);
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.target.classList.contains('activity-log-btn')) {
+      logActivity(e.target.closest('.today-panel'));
+    } else if (e.target.classList.contains('del-btn')) {
+      const row = e.target.closest('tr[data-at]');
+      if (row) deleteActivity(row.dataset.at);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.classList?.contains('activity-input') && e.key === 'Enter') {
+      e.preventDefault();
+      logActivity(e.target.closest('.today-panel'));
+    }
+  });
+
+  loadActivities();
+
+  startBtn.addEventListener('click', startSession);
+  stageEl.addEventListener('click', onStageClick);
+  downloadBtn.addEventListener('click', download);
+  againBtn.addEventListener('click', () => {
+    resultsEl.style.display = 'none';
+    setupEl.style.display = 'block';
+    loadActivities();
+  });
+
+  // Spacebar also works on the stage, so you don't have to aim a mouse.
+  document.addEventListener('keydown', (e) => {
+    if (stageEl.style.display !== 'none' && (e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      onStageClick();
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
