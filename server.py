@@ -2,7 +2,9 @@
 import http.server
 import json
 import re
+import subprocess
 import sys
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -111,6 +113,36 @@ def effective_time(enriched):
     return datetime.fromisoformat(iso.replace("Z", "+00:00"))
 
 
+# Fire-and-forget git sync: after every save, commit results/ and push. Runs
+# in a background thread so request handlers never block on the network.
+# Failures go to stderr (visible via launchctl's log path); the save itself
+# always succeeds regardless.
+_GIT_LOCK = threading.Lock()
+
+
+def git_sync(message: str):
+    def _run():
+        with _GIT_LOCK:
+            try:
+                subprocess.run(["git", "add", "results/"],
+                               cwd=REPO_DIR, check=True, capture_output=True, timeout=10)
+                # Skip the commit if nothing is staged (e.g. a re-save of identical JSON).
+                diff = subprocess.run(["git", "diff", "--cached", "--quiet"],
+                                      cwd=REPO_DIR, capture_output=True, timeout=10)
+                if diff.returncode == 0:
+                    return
+                subprocess.run(["git", "commit", "-m", message],
+                               cwd=REPO_DIR, check=True, capture_output=True, timeout=10)
+                subprocess.run(["git", "push"],
+                               cwd=REPO_DIR, check=True, capture_output=True, timeout=30)
+            except subprocess.CalledProcessError as e:
+                stderr = (e.stderr or b"").decode("utf-8", errors="replace").strip()
+                sys.stderr.write(f"git_sync: {' '.join(e.cmd)} failed ({e.returncode}): {stderr}\n")
+            except Exception as e:
+                sys.stderr.write(f"git_sync: {type(e).__name__}: {e}\n")
+    threading.Thread(target=_run, daemon=True).start()
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(REPO_DIR), **kwargs)
@@ -138,11 +170,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(404, {"error": "not found"})
 
     def _save_session(self, body):
+        # `kind` prefixes the filename (rt_, nback_, …). Whitelist [a-z]+ so a
+        # crafted payload can't traverse out of results/. Default to 'rt' so
+        # older clients that don't send `kind` keep working.
+        kind = str(body.get("kind") or "rt")
+        if not re.fullmatch(r"[a-z]+", kind):
+            kind = "rt"
         started = SAFE_TS_RE.sub("-", body.get("startedAt") or "unknown")
-        name = f"rt_{started}.json"
+        name = f"{kind}_{started}.json"
         RESULTS_DIR.mkdir(exist_ok=True)
         path = RESULTS_DIR / name
         path.write_text(json.dumps(body, indent=2))
+        git_sync(f"{kind}: save {name}")
         return self._json(200, {"ok": True, "path": str(path.relative_to(REPO_DIR))})
 
     def _add_activity(self, body):
@@ -158,6 +197,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         with ACTIVITIES_FILE.open("a") as f:
             f.write(json.dumps(entry) + "\n")
         enriched = enrich_activity(entry, datetime.now().astimezone())
+        git_sync(f"activity: {text[:72]}")
         return self._json(200, {"ok": True, "activity": enriched})
 
     def _delete_activity(self, body):
@@ -184,6 +224,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if removed == 0:
             return self._json(404, {"error": "no matching entry"})
         ACTIVITIES_FILE.write_text("\n".join(kept) + ("\n" if kept else ""))
+        git_sync("activity: delete")
         return self._json(200, {"ok": True, "removed": removed})
 
     def _get_activities(self):
