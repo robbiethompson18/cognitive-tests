@@ -80,7 +80,15 @@ def _parse_day_offset(text):
     return None
 
 
+# Case-sensitive supplement aliases — "Mg" is the atomic symbol for magnesium.
+# Keeping this caps-only avoids false positives on words like "mug" or "mg" (as
+# in "500mg"), where lowercase is common.
+SUPPLEMENT_CASE_SENSITIVE_RE = re.compile(r"\bMg\b")
+
+
 def _parse_category(text):
+    if SUPPLEMENT_CASE_SENSITIVE_RE.search(text):
+        return "supplement", "💊"
     for name, emoji, pattern in CATEGORIES:
         if re.search(pattern, text, re.IGNORECASE):
             return name, emoji
@@ -118,7 +126,10 @@ def enrich_activity(entry):
                 dt -= timedelta(days=1)
             when = dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     cat, emoji = _parse_category(text)
-    return {**entry, "when": when, "category": cat, "emoji": emoji}
+    negated = bool(cat and re.search(r"\bno\b", text, re.IGNORECASE))
+    if negated and emoji:
+        emoji = "❌" + emoji
+    return {**entry, "when": when, "category": cat, "emoji": emoji, "negated": negated}
 
 
 def effective_time(enriched):

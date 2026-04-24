@@ -68,10 +68,11 @@
   }
   .activity-table th {
     text-align: left; font-weight: 600; color: #888; font-size: 0.75rem;
-    text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 8px 4px 0;
+    text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 20px 4px 0;
     border-bottom: 1px solid #eee;
   }
-  .activity-table td { padding: 4px 8px 4px 0; border-bottom: 1px solid #f3f3f3; }
+  .activity-table td { padding: 4px 20px 4px 0; border-bottom: 1px solid #f3f3f3; }
+  .activity-table th:last-child, .activity-table td:last-child { padding-right: 0; }
   .activity-table tr:last-child td { border-bottom: none; }
   .activity-table .col-logged { color: #777; width: 1%; white-space: nowrap; }
   .activity-table .col-when   { color: #333; width: 1%; white-space: nowrap; }
@@ -464,6 +465,14 @@ cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
         `;
         tbody.appendChild(tr);
       }
+      const t = stats.trimmed;
+      const trimmedLine = t && t.removed > 0
+        ? `<p class="muted">
+             <strong>Trimmed</strong> (floor ${t.floorMs}&nbsp;ms, ceiling ${t.ceilingMs.toFixed(0)}&nbsp;ms = median + 3·MAD·1.4826):
+             mean ${fmt(t.mean, 1)} ms · median ${fmt(t.median, 1)} ms · SD ${fmt(t.sd, 1)} ·
+             kept ${t.n}/${valid.length} (${t.removed} trimmed)
+           </p>`
+        : `<p class="muted"><em>No trials outside the robust fence — raw stats are clean.</em></p>`;
       summaryEl.innerHTML = `
         <p><strong>Notes:</strong> ${escapeHtml(session.notes) || '<em>none</em>'}</p>
         <p>
@@ -474,21 +483,45 @@ cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
           &nbsp; <strong>SD:</strong> ${fmt(stats.sd, 1)}
           &nbsp; <strong>False starts:</strong> ${falseStarts}
         </p>
+        ${trimmedLine}
       `;
       rawJsonEl.textContent = JSON.stringify(session, null, 2);
       loadActivities();
       autoSave();
     }
 
+    function medianOf(sortedArr) {
+      const n = sortedArr.length;
+      if (!n) return null;
+      return n % 2 ? sortedArr[(n - 1) / 2] : (sortedArr[n / 2 - 1] + sortedArr[n / 2]) / 2;
+    }
+
     function summarizeRt(xs) {
-      if (!xs.length) return { mean: null, median: null, min: null, max: null, sd: null };
+      if (!xs.length) return { mean: null, median: null, min: null, max: null, sd: null, trimmed: null };
       const sorted = [...xs].sort((a, b) => a - b);
       const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
-      const median = sorted.length % 2
-        ? sorted[(sorted.length - 1) / 2]
-        : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+      const median = medianOf(sorted);
       const variance = xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length;
-      return { mean, median, min: sorted[0], max: sorted[sorted.length - 1], sd: Math.sqrt(variance) };
+
+      // Robust trim: drop anticipations (<120 ms, below simple-RT floor) and
+      // lapses above median + 3·MAD·1.4826. MAD is outlier-resistant, so the
+      // fence doesn't get pushed out by the outliers it's meant to catch.
+      const mad = medianOf([...sorted].map(x => Math.abs(x - median)).sort((a, b) => a - b));
+      const FLOOR = 120;
+      const ceiling = median + 3 * 1.4826 * mad;
+      const kept = xs.filter(x => x >= FLOOR && x <= ceiling);
+      let trimmed = null;
+      if (kept.length) {
+        const ks = [...kept].sort((a, b) => a - b);
+        const km = kept.reduce((a, b) => a + b, 0) / kept.length;
+        const kv = kept.reduce((a, b) => a + (b - km) ** 2, 0) / kept.length;
+        trimmed = {
+          mean: km, median: medianOf(ks), sd: Math.sqrt(kv),
+          n: kept.length, removed: xs.length - kept.length,
+          floorMs: FLOOR, ceilingMs: ceiling, madMs: mad,
+        };
+      }
+      return { mean, median, min: sorted[0], max: sorted[sorted.length - 1], sd: Math.sqrt(variance), trimmed };
     }
 
     return { start, onInput };
@@ -774,7 +807,7 @@ cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
             ${sessions.map(s => `
               <tr>
                 <td class="col-logged">${fmtRelTime(s.startedAt).text}</td>
-                <td>${escapeHtml(TEST_LABELS[s.kind] || s.kind)}</td>
+                <td class="col-logged">${escapeHtml(TEST_LABELS[s.kind] || s.kind)}</td>
                 <td class="col-when">${escapeHtml(s.scoreLabel)}</td>
                 <td class="col-text">${escapeHtml(s.paramsSummary)}</td>
               </tr>`).join('')}
