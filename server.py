@@ -16,8 +16,10 @@ ACTIVITIES_FILE = RESULTS_DIR / "activities.jsonl"
 SAFE_TS_RE = re.compile(r"[^a-zA-Z0-9\-]")
 
 # Activity parsing: regex-driven best-effort extraction of (a) the time the
-# event happened, relative to "now", and (b) a category. Applied on read so
-# regex updates immediately affect existing entries.
+# event happened, relative to the entry's logged-at time, and (b) a category.
+# Applied on read so regex updates immediately affect existing entries.
+# Anchoring on logged-at (not wall-clock now) means "today"/"yest"/"now" stay
+# correct as entries age — otherwise they'd slide forward each day on read.
 
 # 12h time. Colon is optional so "11am", "11:30am", and compressed "810pm" /
 # "1030pm" all match. With `\d{1,2}` greedy + optional `(\d{2})` group the
@@ -41,6 +43,7 @@ DAY_OFFSETS = [
 CATEGORIES = [
     ("run",        "🏃",  r"\b(jog|jogging|jogged|run|running|ran)\b"),
     ("walk",       "🚶",  r"\b(walk|walking|walked)\b"),
+    ("bike",       "🚴",  r"\b(bike|biking|biked|cycle|cycling|cycled)\b"),
     ("yoga",       "🧘",  r"\byoga\b"),
     ("lift",       "🏋️",  r"\b(lift|lifting|lifted|weights?|workout|worked\s*out|gym)\b"),
     ("sports",     "⚽",  r"\b(basketball|tennis|spikeball)\b"),
@@ -84,23 +87,36 @@ def _parse_category(text):
     return None, None
 
 
-def enrich_activity(entry, now_local):
-    """Add 'when' (ISO UTC or None), 'category', 'emoji' to an entry dict."""
+def enrich_activity(entry):
+    """Add 'when' (ISO UTC or None), 'category', 'emoji' to an entry dict.
+
+    Relative dates ('today', 'yest', 'now') resolve against the entry's
+    logged-at time, not wall-clock read time.
+    """
     text = entry.get("text", "")
-    tod = _parse_time_of_day(text)
-    day_off = _parse_day_offset(text)
+    at_iso = entry.get("at")
+    if at_iso:
+        at_local = datetime.fromisoformat(at_iso.replace("Z", "+00:00")).astimezone()
+    else:
+        at_local = datetime.now().astimezone()
+
     when = None
-    if tod is not None:
-        base = now_local.date()
-        if day_off is not None:
-            base = base + timedelta(days=day_off)
-        dt = datetime(base.year, base.month, base.day, tod[0], tod[1], tzinfo=now_local.tzinfo)
-        # With no explicit day qualifier, "11am" at 10:55am should mean today's
-        # 11am (5 min in the future, likely clock jitter or "about to"). More
-        # than 10 minutes in the future → assume yesterday.
-        if day_off is None and dt > now_local + timedelta(minutes=10):
-            dt -= timedelta(days=1)
-        when = dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    if re.search(r"\bnow\b", text, re.IGNORECASE):
+        when = at_local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    else:
+        tod = _parse_time_of_day(text)
+        day_off = _parse_day_offset(text)
+        if tod is not None:
+            base = at_local.date()
+            if day_off is not None:
+                base = base + timedelta(days=day_off)
+            dt = datetime(base.year, base.month, base.day, tod[0], tod[1], tzinfo=at_local.tzinfo)
+            # With no explicit day qualifier, "11am" logged at 10:55am should
+            # mean today's 11am (5 min in the future, likely clock jitter or
+            # "about to"). More than 10 minutes in the future → assume yesterday.
+            if day_off is None and dt > at_local + timedelta(minutes=10):
+                dt -= timedelta(days=1)
+            when = dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     cat, emoji = _parse_category(text)
     return {**entry, "when": when, "category": cat, "emoji": emoji}
 
@@ -152,6 +168,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if self.path.split("?", 1)[0] == "/activities":
             return self._get_activities()
+        if self.path.split("?", 1)[0] == "/sessions":
+            return self._get_sessions()
         return super().do_GET()
 
     def do_POST(self):
@@ -196,7 +214,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         RESULTS_DIR.mkdir(exist_ok=True)
         with ACTIVITIES_FILE.open("a") as f:
             f.write(json.dumps(entry) + "\n")
-        enriched = enrich_activity(entry, datetime.now().astimezone())
+        enriched = enrich_activity(entry)
         git_sync(f"activity: {text[:72]}")
         return self._json(200, {"ok": True, "activity": enriched})
 
@@ -244,13 +262,65 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     entry = json.loads(line)
                 except Exception:
                     continue
-                enriched = enrich_activity(entry, now_local)
+                enriched = enrich_activity(entry)
                 eff = effective_time(enriched)
                 if eff is None or eff < cutoff:
                     continue
                 out.append(enriched)
         out.sort(key=lambda e: effective_time(e))
         return self._json(200, {"activities": out})
+
+    def _get_sessions(self):
+        # Scan results/*.json for sessions started in the last 24h. Emit one
+        # summary row per session with a compact score + params string so the
+        # UI can render a table without re-implementing per-kind scoring.
+        now_local = datetime.now().astimezone()
+        cutoff = now_local - timedelta(hours=24)
+        out = []
+        if RESULTS_DIR.exists():
+            for path in RESULTS_DIR.glob("*.json"):
+                try:
+                    data = json.loads(path.read_text())
+                except Exception:
+                    continue
+                started = data.get("startedAt")
+                if not started:
+                    continue
+                try:
+                    started_dt = datetime.fromisoformat(started.replace("Z", "+00:00"))
+                except Exception:
+                    continue
+                if started_dt < cutoff:
+                    continue
+                # Prefer explicit kind, else parse from filename prefix ("rt_...json").
+                kind = data.get("kind") or path.name.split("_", 1)[0]
+                if not re.fullmatch(r"[a-z]+", kind or ""):
+                    kind = "rt"
+                summary = data.get("summary") or {}
+                config = data.get("config") or {}
+                score = None
+                score_label = "—"
+                params = ""
+                if kind == "rt":
+                    score = summary.get("median")
+                    score_label = f"{round(score)} ms" if isinstance(score, (int, float)) else "—"
+                    ev = config.get("expectedWait", config.get("maxWait", "?"))
+                    params = f"{config.get('numTrials', '?')} tr · {config.get('minWait', '?')}/{ev} ms"
+                elif kind == "nback":
+                    score = summary.get("dPrime")
+                    score_label = f"{score:.2f}" if isinstance(score, (int, float)) else "—"
+                    params = f"{config.get('n', '?')}-back · {config.get('numTrials', '?')} tr"
+                out.append({
+                    "startedAt": started,
+                    "kind": kind,
+                    "score": score,
+                    "scoreLabel": score_label,
+                    "paramsSummary": params,
+                    "notes": data.get("notes") or "",
+                    "path": str(path.relative_to(REPO_DIR)),
+                })
+        out.sort(key=lambda s: s["startedAt"])
+        return self._json(200, {"sessions": out})
 
     def _json(self, code, obj):
         payload = json.dumps(obj).encode("utf-8")

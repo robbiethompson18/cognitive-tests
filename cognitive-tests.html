@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Cognitive Tests</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #setup, #results { padding: 24px; max-width: 720px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+
+  #stage {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    font-size: 2rem; color: white; user-select: none; background: #333;
+    font-variant-numeric: tabular-nums;
+  }
+  /* RT test backgrounds */
+  #stage.rt           { cursor: pointer; }
+  #stage.rt.waiting   { background: #8b1a1a; }
+  #stage.rt.go        { background: #1e8b3a; }
+  #stage.rt.idle      { background: #333; }
+  #stage.rt.tooEarly  { background: #c77700; }
+  /* N-back */
+  #stage.nback            { background: #222; cursor: default; }
+  #stage.nback .letter    { font-size: 8rem; font-weight: 600; letter-spacing: 0.02em; }
+  #stage.nback .fixation  { font-size: 3rem; color: #666; }
+  /* Shared countdown */
+  #stage .count { font-size: 5rem; font-weight: 300; color: #aaa; }
+
+  #counter {
+    position: fixed; top: 12px; right: 16px; color: #888;
+    font-size: 0.9rem; font-variant-numeric: tabular-nums;
+  }
+
+  label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  input, textarea, button, select {
+    font: inherit; padding: 8px 12px; border: 1px solid #bbb; border-radius: 6px;
+    box-sizing: border-box;
+  }
+  input, textarea, select { width: 100%; }
+  textarea { min-height: 64px; resize: vertical; }
+  button { cursor: pointer; background: #1e6fd9; color: white; border-color: #1e6fd9; }
+  button:hover { background: #1857ac; }
+  button.secondary { background: white; color: #333; border-color: #bbb; }
+  button.secondary:hover { background: #f0f0f0; }
+  .row { display: flex; gap: 12px; margin-top: 16px; }
+  .row > * { flex: 1; min-width: 0; }
+  /* 5-across for n-back params: tighter gap + smaller input padding so number
+     spinners still fit without horizontal overflow on 720-px containers. */
+  .row-tight { gap: 6px; }
+  .row-tight input { padding: 6px 4px; }
+  .row-tight label { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  tr.target td { background: #f5faff; }
+  tr.miss td, tr.fa td { background: #fff2f2; }
+  .muted { color: #777; font-size: 0.9rem; }
+  h1 { margin-top: 0; }
+  pre { background: #f4f4f4; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+  .today-panel {
+    background: #fafafa; border: 1px solid #eee; border-radius: 8px;
+    padding: 12px 16px; margin: 16px 0;
+  }
+  .today-panel h3 { margin: 0 0 8px; font-size: 1rem; }
+  .today-panel .empty { color: #999; font-size: 0.9rem; font-style: italic; padding: 4px 0 8px; }
+  .activity-table {
+    width: 100%; border-collapse: collapse; margin: 0 0 10px;
+    font-size: 0.9rem; font-variant-numeric: tabular-nums;
+  }
+  .activity-table th {
+    text-align: left; font-weight: 600; color: #888; font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 8px 4px 0;
+    border-bottom: 1px solid #eee;
+  }
+  .activity-table td { padding: 4px 8px 4px 0; border-bottom: 1px solid #f3f3f3; }
+  .activity-table tr:last-child td { border-bottom: none; }
+  .activity-table .col-logged { color: #777; width: 1%; white-space: nowrap; }
+  .activity-table .col-when   { color: #333; width: 1%; white-space: nowrap; }
+  .activity-table .col-when.unknown { color: #bbb; }
+  .activity-table .col-cat    { width: 1%; text-align: center; font-size: 1.05rem; }
+  .activity-table .col-text   { word-break: break-word; }
+  .activity-table .col-del    { width: 1%; text-align: right; }
+  .del-btn {
+    background: transparent; border: none; color: #bbb; cursor: pointer;
+    font-size: 1.1rem; line-height: 1; padding: 0 4px; border-radius: 4px;
+  }
+  .del-btn:hover { color: #b30000; background: #fee; }
+  .activity-row { display: flex; gap: 8px; }
+  .activity-row input { flex: 1; }
+  .activity-row button { flex: 0 0 auto; }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; margin: 8px 0 16px; }
+  .stat-grid .k { color: #888; font-size: 0.85rem; }
+  .stat-grid .v { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+
+  /* Test selector between notes and per-test params */
+  .tabs { display: flex; gap: 8px; margin-top: 12px; }
+  .tab {
+    flex: 1; background: white; color: #555; border: 1px solid #ddd;
+    border-radius: 6px; padding: 4px 10px; font-weight: 500;
+  }
+  .tab:hover { background: #f5f5f5; }
+  .tab.active {
+    background: #eef4fc; border-color: #1e6fd9; color: #1e6fd9; font-weight: 600;
+  }
+</style>
+</head>
+<body>
+
+<div id="serverError" style="display:none; padding:24px; max-width:720px; margin:0 auto;">
+  <h1>Local server not running</h1>
+  <p>This page is served by a small local process so that results get saved automatically into <code>results/</code>. Start it with one of:</p>
+  <pre>launchctl kickstart -k gui/$(id -u)/com.robbie.cognitive-tests
+# or for a one-off:
+cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
+  <p>Then reload <a href="http://localhost:8765/cognitive-tests.html">http://localhost:8765/cognitive-tests.html</a>.</p>
+</div>
+
+<div id="setup" style="display:none">
+  <section class="today-panel" data-role="today">
+    <h3>Last 24 hours</h3>
+    <div class="activity-container"></div>
+    <div class="activity-row">
+      <input class="activity-input" placeholder="e.g. mate 11am, jog this morning, magnesium yest 11pm" />
+      <button class="activity-log-btn secondary">Log</button>
+    </div>
+  </section>
+
+  <section class="today-panel" data-role="tests">
+    <h3>Tests (last 24h)</h3>
+    <div class="sessions-container"></div>
+  </section>
+
+  <label for="notes">Session notes (optional)</label>
+  <textarea id="notes" placeholder="anything about this specific run — e.g. baseline, post-caffeine, feeling groggy"></textarea>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" data-test="rt" role="tab">Reaction Time</button>
+    <button class="tab" data-test="nback" role="tab">N-Back</button>
+  </div>
+
+  <div class="test-config" data-test="rt">
+    <div class="row">
+      <div>
+        <label for="numTrials">Trials</label>
+        <input id="numTrials" type="number" min="1" max="50" value="25" />
+      </div>
+      <div>
+        <label for="minWait">Min wait (ms)</label>
+        <input id="minWait" type="number" min="0" max="10000" value="250" />
+      </div>
+      <div>
+        <label for="expectedWait">Expected wait (ms)</label>
+        <input id="expectedWait" type="number" min="50" max="15000" value="800" />
+      </div>
+    </div>
+  </div>
+
+  <div class="test-config" data-test="nback" hidden>
+    <div class="row row-tight">
+      <div>
+        <label for="nBack">N</label>
+        <input id="nBack" type="number" min="1" max="5" value="2" />
+      </div>
+      <div>
+        <label for="nbNumTrials">Trials</label>
+        <input id="nbNumTrials" type="number" min="5" max="200" value="24" />
+      </div>
+      <div>
+        <label for="targetRate">Target rate</label>
+        <input id="targetRate" type="number" min="0.1" max="0.6" step="0.05" value="0.3" />
+      </div>
+      <div>
+        <label for="stimulusMs">Stimulus (ms)</label>
+        <input id="stimulusMs" type="number" min="100" max="3000" step="50" value="500" />
+      </div>
+      <div>
+        <label for="interStimulusMs">ISI (ms)</label>
+        <input id="interStimulusMs" type="number" min="200" max="5000" step="50" value="2000" />
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="startBtn">Start</button>
+  </div>
+</div>
+
+<div id="stage" class="idle" style="display:none"></div>
+<div id="counter" style="display:none"></div>
+
+<div id="results" style="display:none">
+  <h1 id="resultsTitle">Results</h1>
+  <div id="summary"></div>
+  <table id="trialTable">
+    <thead></thead>
+    <tbody></tbody>
+  </table>
+  <div id="saveStatus" class="muted" style="margin-top:12px"></div>
+
+  <section class="today-panel" data-role="today">
+    <h3>Last 24 hours</h3>
+    <div class="activity-container"></div>
+    <div class="activity-row">
+      <input class="activity-input" placeholder="log what you did" />
+      <button class="activity-log-btn secondary">Log</button>
+    </div>
+  </section>
+
+  <section class="today-panel" data-role="tests">
+    <h3>Tests (last 24h)</h3>
+    <div class="sessions-container"></div>
+  </section>
+
+  <div class="row">
+    <button id="againBtn">Run another session</button>
+    <button id="downloadBtn" class="secondary">Download JSON (backup)</button>
+  </div>
+  <h3>Raw JSON</h3>
+  <pre id="rawJson"></pre>
+</div>
+
+<script>
+(async () => {
+  const setupEl      = document.getElementById('setup');
+  const errorEl      = document.getElementById('serverError');
+  const stageEl      = document.getElementById('stage');
+  const counterEl    = document.getElementById('counter');
+  const resultsEl    = document.getElementById('results');
+  const resultsTitle = document.getElementById('resultsTitle');
+  const startBtn     = document.getElementById('startBtn');
+  const downloadBtn  = document.getElementById('downloadBtn');
+  const againBtn     = document.getElementById('againBtn');
+  const theadEl      = document.querySelector('#trialTable thead');
+  const tbody        = document.querySelector('#trialTable tbody');
+  const summaryEl    = document.getElementById('summary');
+  const rawJsonEl    = document.getElementById('rawJson');
+  const saveStatusEl = document.getElementById('saveStatus');
+
+  const healthy = location.protocol !== 'file:' && await fetch('/health')
+    .then(r => r.ok).catch(() => false);
+  if (!healthy) {
+    errorEl.style.display = 'block';
+    return;
+  }
+
+  // ─── tabs ──────────────────────────────────────────────────────────────
+  const VALID = new Set(['rt', 'nback']);
+  let currentTest = localStorage.getItem('lastTest');
+  if (!VALID.has(currentTest)) currentTest = 'rt';
+
+  function switchTest(name) {
+    if (!VALID.has(name)) return;
+    currentTest = name;
+    localStorage.setItem('lastTest', name);
+    document.querySelectorAll('.tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.test === name);
+    });
+    document.querySelectorAll('.test-config').forEach(c => {
+      c.hidden = c.dataset.test !== name;
+    });
+  }
+
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => switchTest(btn.dataset.test));
+  });
+
+  switchTest(currentTest);
+  setupEl.style.display = 'block';
+
+  // ─── session state ─────────────────────────────────────────────────────
+  let session = null;
+
+  // ─── shared helpers ────────────────────────────────────────────────────
+  function escapeHtml(s) {
+    return (s || '').replace(/[&<>"']/g, c => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[c]));
+  }
+  function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+  function fmt(x, d) { return x == null || !isFinite(x) ? '—' : x.toFixed(d); }
+  function pct(x)    { return x == null ? '—' : (x * 100).toFixed(1) + '%'; }
+
+  function runCountdown(onDone, stepMs = 1000) {
+    stageEl.className = 'idle';
+    let n = 3;
+    stageEl.innerHTML = `<div class="count">${n}</div>`;
+    const tick = () => {
+      n -= 1;
+      if (n > 0) {
+        stageEl.innerHTML = `<div class="count">${n}</div>`;
+        setTimeout(tick, stepMs);
+      } else {
+        onDone();
+      }
+    };
+    setTimeout(tick, stepMs);
+  }
+
+  async function autoSave() {
+    saveStatusEl.textContent = 'Saving…';
+    saveStatusEl.style.color = '';
+    try {
+      const resp = await fetch('/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(session),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      saveStatusEl.textContent = `Saved → ${data.path}`;
+      saveStatusEl.style.color = '#1e8b3a';
+      loadSessions();
+    } catch (e) {
+      saveStatusEl.textContent = `Auto-save failed (${e.message}). Use the Download button as backup.`;
+      saveStatusEl.style.color = '#b30000';
+    }
+  }
+
+  function download() {
+    const ts = session.startedAt.replace(/[:.]/g, '-');
+    const name = `${session.kind}_${ts}.json`;
+    const blob = new Blob([JSON.stringify(session, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a);
+    a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function baseSession(kind, config) {
+    return {
+      kind,
+      startedAt: new Date().toISOString(),
+      startedAtLocal: new Date().toLocaleString(),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      utcOffsetMinutes: -new Date().getTimezoneOffset(),
+      notes: document.getElementById('notes').value.trim(),
+      config,
+      userAgent: navigator.userAgent,
+      trials: [],
+    };
+  }
+
+  function enterStage(stageClass) {
+    setupEl.style.display = 'none';
+    resultsEl.style.display = 'none';
+    stageEl.style.display = 'flex';
+    stageEl.className = stageClass;
+  }
+
+  function enterResults(title) {
+    stageEl.style.display = 'none';
+    counterEl.style.display = 'none';
+    resultsTitle.textContent = title;
+    resultsEl.style.display = 'block';
+  }
+
+  // ─── RT test ───────────────────────────────────────────────────────────
+  const rt = (() => {
+    let state = 'idle';
+    let waitTimer = null;
+    let trialStart = 0;
+    let waitStart = 0;
+    let plannedWait = 0;
+    let trialIdx = 0;
+    let numTrials = 5, minWait = 250, expectedWait = 800;
+
+    function start() {
+      numTrials = Math.max(1, parseInt(document.getElementById('numTrials').value, 10) || 5);
+      minWait = parseInt(document.getElementById('minWait').value, 10) || 250;
+      expectedWait = parseInt(document.getElementById('expectedWait').value, 10) || 800;
+      if (expectedWait <= minWait) { alert('Expected wait must be > min wait'); return; }
+
+      session = baseSession('rt', { numTrials, minWait, expectedWait, distribution: 'exponential' });
+      trialIdx = 0;
+      enterStage('rt idle');
+      runCountdown(armTrial);
+    }
+
+    function armTrial() {
+      stageEl.className = 'rt waiting';
+      stageEl.textContent = 'Wait for green…';
+      state = 'waiting';
+      // Shifted exponential foreperiod: wait = minWait + Exp(mean = expectedWait - minWait).
+      // Memoryless above minWait → constant hazard → no anticipation cue.
+      plannedWait = Math.floor(minWait - Math.log(1 - Math.random()) * (expectedWait - minWait));
+      waitStart = performance.now();
+      waitTimer = setTimeout(() => {
+        // Align go signal to a frame boundary for sub-frame onset accuracy.
+        requestAnimationFrame((frameTs) => {
+          state = 'go';
+          stageEl.className = 'rt go';
+          stageEl.textContent = 'CLICK!';
+          trialStart = frameTs;
+        });
+      }, plannedWait);
+    }
+
+    function onInput() {
+      const now = performance.now();
+      if (state === 'waiting') {
+        clearTimeout(waitTimer);
+        const waited = now - waitStart;
+        session.trials.push({
+          trial: trialIdx + 1,
+          rtMs: null,
+          falseStart: true,
+          waitedMs: Math.round(waited),
+          plannedWaitMs: plannedWait,
+          at: new Date().toISOString(),
+        });
+        state = 'feedback';
+        stageEl.className = 'rt tooEarly';
+        stageEl.textContent = 'Too early!';
+        setTimeout(armTrial, 1200);
+        return;
+      }
+      if (state === 'go') {
+        const rtMs = now - trialStart;
+        session.trials.push({
+          trial: trialIdx + 1,
+          rtMs: Math.round(rtMs * 100) / 100,
+          falseStart: false,
+          waitedMs: plannedWait,
+          plannedWaitMs: plannedWait,
+          at: new Date().toISOString(),
+        });
+        trialIdx += 1;
+        state = 'feedback';
+        stageEl.className = 'rt idle';
+        stageEl.textContent = `${Math.round(rtMs)} ms — ${trialIdx}/${numTrials}`;
+        setTimeout(trialIdx >= numTrials ? finish : armTrial, 800);
+        return;
+      }
+      // ignore clicks during idle/feedback/countdown
+    }
+
+    function finish() {
+      session.endedAt = new Date().toISOString();
+      const valid = session.trials.filter(t => !t.falseStart).map(t => t.rtMs);
+      const falseStarts = session.trials.filter(t => t.falseStart).length;
+      const stats = summarizeRt(valid);
+      session.summary = { ...stats, falseStarts, validTrials: valid.length };
+
+      enterResults('Reaction Time — Results');
+
+      theadEl.innerHTML = `<tr><th>#</th><th>RT (ms)</th><th>False start</th><th>Waited (ms)</th><th>Time</th></tr>`;
+      tbody.innerHTML = '';
+      for (const t of session.trials) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${t.trial}</td>
+          <td>${t.rtMs ?? '—'}</td>
+          <td>${t.falseStart ? 'yes' : ''}</td>
+          <td>${t.waitedMs}</td>
+          <td>${new Date(t.at).toLocaleTimeString()}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+      summaryEl.innerHTML = `
+        <p><strong>Notes:</strong> ${escapeHtml(session.notes) || '<em>none</em>'}</p>
+        <p>
+          <strong>Mean:</strong> ${fmt(stats.mean, 1)} ms
+          &nbsp; <strong>Median:</strong> ${fmt(stats.median, 1)} ms
+          &nbsp; <strong>Min:</strong> ${fmt(stats.min, 1)}
+          &nbsp; <strong>Max:</strong> ${fmt(stats.max, 1)}
+          &nbsp; <strong>SD:</strong> ${fmt(stats.sd, 1)}
+          &nbsp; <strong>False starts:</strong> ${falseStarts}
+        </p>
+      `;
+      rawJsonEl.textContent = JSON.stringify(session, null, 2);
+      loadActivities();
+      autoSave();
+    }
+
+    function summarizeRt(xs) {
+      if (!xs.length) return { mean: null, median: null, min: null, max: null, sd: null };
+      const sorted = [...xs].sort((a, b) => a - b);
+      const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+      const median = sorted.length % 2
+        ? sorted[(sorted.length - 1) / 2]
+        : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+      const variance = xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length;
+      return { mean, median, min: sorted[0], max: sorted[sorted.length - 1], sd: Math.sqrt(variance) };
+    }
+
+    return { start, onInput };
+  })();
+
+  // ─── N-back test ───────────────────────────────────────────────────────
+  const nback = (() => {
+    // Kirchner-style consonant set, no vowels → no accidental words.
+    const LETTERS = ['B', 'C', 'D', 'F', 'G', 'H', 'J', 'L'];
+
+    let sequence = [];
+    let trialIdx = 0;
+    let stimulusOnset = 0;
+    let responded = false;
+    let currentRt = null;
+    let trialTimers = [];
+
+    function start() {
+      const n = clamp(parseInt(document.getElementById('nBack').value, 10) || 2, 1, 5);
+      const numTrials = clamp(parseInt(document.getElementById('nbNumTrials').value, 10) || 24, Math.max(5, n + 3), 200);
+      const targetRate = clamp(parseFloat(document.getElementById('targetRate').value) || 0.3, 0.1, 0.6);
+      const stimulusMs = clamp(parseInt(document.getElementById('stimulusMs').value, 10) || 500, 100, 3000);
+      const interStimulusMs = clamp(parseInt(document.getElementById('interStimulusMs').value, 10) || 2000, 200, 5000);
+
+      sequence = generateSequence({ n, numTrials, targetRate });
+
+      session = baseSession('nback', { n, numTrials, targetRate, stimulusMs, interStimulusMs, stimulusSet: LETTERS });
+      trialIdx = 0;
+      enterStage('nback');
+      counterEl.style.display = 'block';
+      counterEl.textContent = `N=${n}  ·  0/${numTrials}`;
+      runCountdown(runTrial, 700);
+    }
+
+    function runTrial() {
+      if (trialIdx >= sequence.length) { finish(); return; }
+      const spec = sequence[trialIdx];
+      const { stimulusMs, interStimulusMs, n } = session.config;
+      responded = false;
+      currentRt = null;
+
+      counterEl.textContent = `N=${n}  ·  ${trialIdx + 1}/${sequence.length}`;
+
+      // Align letter onset timestamp to the frame where it paints.
+      requestAnimationFrame((frameTs) => {
+        stimulusOnset = frameTs;
+        stageEl.innerHTML = `<div class="letter">${spec.letter}</div>`;
+
+        trialTimers.push(setTimeout(() => {
+          // ISI: fixation dot, response window still open.
+          stageEl.innerHTML = `<div class="fixation">·</div>`;
+        }, stimulusMs));
+
+        trialTimers.push(setTimeout(() => {
+          const nBackLetter = trialIdx >= n ? sequence[trialIdx - n].letter : null;
+          session.trials.push({
+            trial: trialIdx + 1,
+            letter: spec.letter,
+            nBackLetter,
+            isTarget: spec.isTarget,
+            inWarmup: trialIdx < n,
+            responded,
+            rtMs: currentRt,
+            at: new Date().toISOString(),
+          });
+          trialIdx += 1;
+          runTrial();
+        }, stimulusMs + interStimulusMs));
+      });
+    }
+
+    function onMatchKey() {
+      if (responded || !stimulusOnset) return;
+      const rt = performance.now() - stimulusOnset;
+      responded = true;
+      currentRt = Math.round(rt * 100) / 100;
+    }
+
+    function generateSequence({ n, numTrials, targetRate }) {
+      // Targets only exist at positions ≥ n. Pick ~targetRate of eligible
+      // positions; at targets, letter = sequence[i-n]. At non-targets, pick
+      // a letter that ISN'T sequence[i-n] so we don't create an accidental
+      // target.
+      const eligibleCount = numTrials - n;
+      const numTargets = Math.max(1, Math.round(eligibleCount * targetRate));
+      const eligible = Array.from({ length: eligibleCount }, (_, i) => i + n);
+      shuffle(eligible);
+      const targetSet = new Set(eligible.slice(0, numTargets));
+
+      const out = [];
+      for (let i = 0; i < numTrials; i++) {
+        let letter;
+        if (i < n) {
+          letter = pick(LETTERS);
+        } else if (targetSet.has(i)) {
+          letter = out[i - n].letter;
+        } else {
+          const forbidden = out[i - n].letter;
+          letter = pick(LETTERS.filter(l => l !== forbidden));
+        }
+        out.push({ letter, isTarget: targetSet.has(i) });
+      }
+      return out;
+    }
+
+    function finish() {
+      trialTimers.forEach(clearTimeout);
+      trialTimers = [];
+      session.endedAt = new Date().toISOString();
+
+      const scored = session.trials.filter(t => !t.inWarmup);
+      const targets = scored.filter(t => t.isTarget);
+      const nonTargets = scored.filter(t => !t.isTarget);
+      const hits   = targets.filter(t => t.responded).length;
+      const misses = targets.length - hits;
+      const fas    = nonTargets.filter(t => t.responded).length;
+      const crs    = nonTargets.length - fas;
+      const hitRts = targets.filter(t => t.responded).map(t => t.rtMs);
+      const meanHitRt = hitRts.length ? hitRts.reduce((a,b)=>a+b,0)/hitRts.length : null;
+
+      // Hautus (1995) log-linear correction so z-scores stay finite at 0/1.
+      const adjHit = adjustRate(hits, targets.length);
+      const adjFa  = adjustRate(fas, nonTargets.length);
+      const dPrime = normInv(adjHit) - normInv(adjFa);
+      const criterion = -0.5 * (normInv(adjHit) + normInv(adjFa));
+
+      session.summary = {
+        hits, misses, falseAlarms: fas, correctRejections: crs,
+        hitRate: targets.length ? hits / targets.length : null,
+        falseAlarmRate: nonTargets.length ? fas / nonTargets.length : null,
+        dPrime, criterion,
+        meanHitRtMs: meanHitRt,
+        scorableTrials: scored.length,
+        numTargets: targets.length,
+        numNonTargets: nonTargets.length,
+      };
+
+      enterResults('N-Back — Results');
+
+      theadEl.innerHTML = `<tr>
+        <th>#</th><th>Letter</th><th>N-back</th><th>Target</th>
+        <th>Response</th><th>RT (ms)</th><th>Outcome</th>
+      </tr>`;
+      tbody.innerHTML = '';
+      for (const t of session.trials) {
+        const tr = document.createElement('tr');
+        let outcome = '', cls = '';
+        if (t.inWarmup)                          outcome = 'warmup';
+        else if (t.isTarget && t.responded)    { outcome = 'hit';            cls = 'target'; }
+        else if (t.isTarget && !t.responded)   { outcome = 'miss';           cls = 'miss'; }
+        else if (!t.isTarget && t.responded)   { outcome = 'false alarm';    cls = 'fa'; }
+        else                                     outcome = 'correct reject';
+        tr.className = cls;
+        tr.innerHTML = `
+          <td>${t.trial}</td>
+          <td><strong>${t.letter}</strong></td>
+          <td>${t.nBackLetter ?? '—'}</td>
+          <td>${t.isTarget ? '✓' : ''}</td>
+          <td>${t.responded ? '✓' : ''}</td>
+          <td>${t.rtMs ?? '—'}</td>
+          <td>${outcome}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      const s = session.summary;
+      const c = session.config;
+      summaryEl.innerHTML = `
+        <p><strong>Config:</strong> ${c.n}-back · ${c.numTrials} trials · ${(c.targetRate*100).toFixed(0)}% target rate · ${c.stimulusMs}+${c.interStimulusMs} ms SOA</p>
+        <p><strong>Notes:</strong> ${escapeHtml(session.notes) || '<em>none</em>'}</p>
+        <div class="stat-grid">
+          <div><div class="k">d′ (sensitivity)</div><div class="v">${fmt(s.dPrime, 2)}</div></div>
+          <div><div class="k">c (criterion, + = conservative)</div><div class="v">${fmt(s.criterion, 2)}</div></div>
+          <div><div class="k">Hit rate</div><div class="v">${pct(s.hitRate)} &nbsp;<span class="muted">${s.hits}/${s.numTargets}</span></div></div>
+          <div><div class="k">False-alarm rate</div><div class="v">${pct(s.falseAlarmRate)} &nbsp;<span class="muted">${s.falseAlarms}/${s.numNonTargets}</span></div></div>
+          <div><div class="k">Mean RT on hits</div><div class="v">${s.meanHitRtMs != null ? s.meanHitRtMs.toFixed(0) + ' ms' : '—'}</div></div>
+          <div><div class="k">Misses · correct rejects</div><div class="v">${s.misses} · ${s.correctRejections}</div></div>
+        </div>
+      `;
+      rawJsonEl.textContent = JSON.stringify(session, null, 2);
+      loadActivities();
+      autoSave();
+    }
+
+    function adjustRate(k, n) {
+      if (n === 0) return 0.5;
+      if (k === 0) return 0.5 / n;
+      if (k === n) return (n - 0.5) / n;
+      return k / n;
+    }
+
+    // Acklam's rational approximation to the inverse standard-normal CDF.
+    // Max abs error ~1.15e-9 in (0,1); plenty for d' on small trial counts.
+    function normInv(p) {
+      if (!(p > 0 && p < 1)) return NaN;
+      const a = [-3.969683028665376e+01,  2.209460984245205e+02,
+                 -2.759285104469687e+02,  1.383577518672690e+02,
+                 -3.066479806614716e+01,  2.506628277459239e+00];
+      const b = [-5.447609879822406e+01,  1.615858368580409e+02,
+                 -1.556989798598866e+02,  6.680131188771972e+01,
+                 -1.328068155288572e+01];
+      const c = [-7.784894002430293e-03, -3.223964580411365e-01,
+                 -2.400758277161838e+00, -2.549732539343734e+00,
+                  4.374664141464968e+00,  2.938163982698783e+00];
+      const d = [ 7.784695709041462e-03,  3.224671290700398e-01,
+                  2.445134137142996e+00,  3.754408661907416e+00];
+      const pl = 0.02425, ph = 1 - pl;
+      let q, r;
+      if (p < pl) {
+        q = Math.sqrt(-2 * Math.log(p));
+        return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) /
+               ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+      }
+      if (p <= ph) {
+        q = p - 0.5; r = q*q;
+        return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q /
+               (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+      }
+      q = Math.sqrt(-2 * Math.log(1 - p));
+      return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) /
+              ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+    }
+
+    return { start, onMatchKey };
+  })();
+
+  // ─── activity panel ────────────────────────────────────────────────────
+  function fmtRelTime(iso) {
+    if (!iso) return { text: '—', unknown: true };
+    const d = new Date(iso);
+    const now = new Date();
+    const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const dayDiff = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (dayDiff === 0) return { text: t };
+    if (dayDiff === 1) return { text: `Yest ${t}` };
+    if (dayDiff === -1) return { text: `Tmrw ${t}` };
+    return { text: `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${t}` };
+  }
+
+  function renderActivities(activities) {
+    const html = activities.length
+      ? `<table class="activity-table">
+          <thead><tr>
+            <th>Logged</th><th>Activity</th><th>When</th><th>Cat</th><th></th>
+          </tr></thead>
+          <tbody>
+            ${activities.map(a => {
+              const logged = fmtRelTime(a.at);
+              const when = fmtRelTime(a.when);
+              return `<tr data-at="${escapeHtml(a.at)}">
+                <td class="col-logged">${logged.text}</td>
+                <td class="col-text">${escapeHtml(a.text)}</td>
+                <td class="col-when${when.unknown ? ' unknown' : ''}">${when.text}</td>
+                <td class="col-cat" title="${escapeHtml(a.category || '')}">${a.emoji || ''}</td>
+                <td class="col-del"><button class="del-btn" title="Delete">×</button></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`
+      : '<div class="empty">nothing logged in the last 24h</div>';
+    document.querySelectorAll('.activity-container').forEach(el => { el.innerHTML = html; });
+  }
+
+  async function loadActivities() {
+    try {
+      const resp = await fetch('/activities');
+      if (!resp.ok) return;
+      const { activities } = await resp.json();
+      renderActivities(activities);
+    } catch (_) { /* silently ignore */ }
+  }
+
+  const TEST_LABELS = { rt: 'RT', nback: 'N-Back' };
+
+  function renderSessions(sessions) {
+    const html = sessions.length
+      ? `<table class="activity-table">
+          <thead><tr>
+            <th>Time</th><th>Test</th><th>Score</th><th>Params</th>
+          </tr></thead>
+          <tbody>
+            ${sessions.map(s => `
+              <tr>
+                <td class="col-logged">${fmtRelTime(s.startedAt).text}</td>
+                <td>${escapeHtml(TEST_LABELS[s.kind] || s.kind)}</td>
+                <td class="col-when">${escapeHtml(s.scoreLabel)}</td>
+                <td class="col-text">${escapeHtml(s.paramsSummary)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`
+      : '<div class="empty">no tests in the last 24h</div>';
+    document.querySelectorAll('.sessions-container').forEach(el => { el.innerHTML = html; });
+  }
+
+  async function loadSessions() {
+    try {
+      const resp = await fetch('/sessions');
+      if (!resp.ok) return;
+      const { sessions } = await resp.json();
+      renderSessions(sessions);
+    } catch (_) { /* silently ignore */ }
+  }
+
+  async function logActivity(panel) {
+    const input = panel.querySelector('.activity-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const btn = panel.querySelector('.activity-log-btn');
+    btn.disabled = true;
+    try {
+      const resp = await fetch('/activity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      input.value = '';
+      await loadActivities();
+    } catch (e) {
+      alert(`Failed to log activity: ${e.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function deleteActivity(at) {
+    try {
+      const resp = await fetch('/activity/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ at }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      await loadActivities();
+    } catch (e) {
+      alert(`Failed to delete: ${e.message}`);
+    }
+  }
+
+  // ─── event wiring ──────────────────────────────────────────────────────
+  document.addEventListener('click', (e) => {
+    if (e.target.classList.contains('activity-log-btn')) {
+      logActivity(e.target.closest('.today-panel'));
+    } else if (e.target.classList.contains('del-btn')) {
+      const row = e.target.closest('tr[data-at]');
+      if (row) deleteActivity(row.dataset.at);
+    }
+  });
+
+  stageEl.addEventListener('click', () => {
+    if (currentTest === 'rt' && stageEl.style.display !== 'none') rt.onInput();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    // Enter in activity input → log (don't bleed into a test response).
+    if (e.target.classList?.contains('activity-input') && e.key === 'Enter') {
+      e.preventDefault();
+      logActivity(e.target.closest('.today-panel'));
+      return;
+    }
+    if (stageEl.style.display === 'none') return;
+    if (currentTest === 'rt' && (e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      rt.onInput();
+    } else if (currentTest === 'nback' && e.key === 'Enter') {
+      e.preventDefault();
+      nback.onMatchKey();
+    }
+  });
+
+  startBtn.addEventListener('click', () => {
+    if (currentTest === 'rt') rt.start();
+    else nback.start();
+  });
+
+  downloadBtn.addEventListener('click', download);
+
+  againBtn.addEventListener('click', () => {
+    resultsEl.style.display = 'none';
+    setupEl.style.display = 'block';
+    loadActivities();
+    loadSessions();
+  });
+
+  loadActivities();
+  loadSessions();
+})();
+</script>
+
+</body>
+</html>
