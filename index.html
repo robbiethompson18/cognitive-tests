@@ -89,6 +89,38 @@
   .activity-row input { flex: 1; }
   .activity-row button { flex: 0 0 auto; }
 
+  .typing-panel {
+    background: #f8fafc; border: 1px solid #e5eaf0; border-radius: 8px;
+    padding: 12px 16px; margin: 0 0 16px;
+  }
+  .typing-panel h3 { margin: 0 0 4px; font-size: 1rem; }
+  .typing-panel .hint { color: #777; font-size: 0.85rem; margin-bottom: 8px; }
+  .typing-scroll { overflow-x: auto; }
+  .typing-table {
+    width: 100%; min-width: 520px; border-collapse: collapse;
+    font-size: 0.85rem; font-variant-numeric: tabular-nums;
+  }
+  .typing-table th {
+    text-align: left; font-weight: 600; color: #666; font-size: 0.72rem;
+    text-transform: uppercase; letter-spacing: 0.04em; padding: 4px 10px;
+    border-bottom: 1px solid #dfe6ee;
+  }
+  .typing-table td {
+    padding: 6px 10px; border-bottom: 1px solid #edf1f5; vertical-align: top;
+  }
+  .typing-table tr:last-child td { border-bottom: none; }
+  .typing-table .day { width: 1%; white-space: nowrap; color: #555; }
+  .typing-cell {
+    background: linear-gradient(90deg, rgba(30, 111, 217, 0.14) var(--time-fill, 0%), transparent var(--time-fill, 0%));
+  }
+  .typing-cell strong { display: block; color: #222; font-weight: 600; }
+  .typing-cell span { display: block; color: #777; font-size: 0.78rem; }
+  .typing-cell .wpm-fast { color: #147d35; }
+  .typing-cell .wpm-slow { color: #b3261e; }
+  .typing-cell .wpm-flat { color: #777; }
+  .typing-cell .keys { color: #555; }
+  .typing-total { font-weight: 600; white-space: nowrap; color: #333; }
+
   .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; margin: 8px 0 16px; }
   .stat-grid .k { color: #888; font-size: 0.85rem; }
   .stat-grid .v { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
@@ -113,10 +145,16 @@
   <pre>launchctl kickstart -k gui/$(id -u)/com.robbie.cognitive-tests
 # or for a one-off:
 cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
-  <p>Then reload <a href="http://localhost:8765/cognitive-tests.html">http://localhost:8765/cognitive-tests.html</a>.</p>
+  <p>Then reload <a href="http://cognitive.localhost/">http://cognitive.localhost/</a>.</p>
 </div>
 
 <div id="setup" style="display:none">
+  <section class="typing-panel" data-role="typing-summary">
+    <h3>Typing summary</h3>
+    <div class="hint">Top apps by active typing time. Cells show time and approximate WPM.</div>
+    <div class="typing-summary-container"></div>
+  </section>
+
   <section class="today-panel" data-role="today">
     <h3>Last 24 hours</h3>
     <div class="activity-container"></div>
@@ -191,6 +229,11 @@ cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
 
 <div id="results" style="display:none">
   <h1 id="resultsTitle">Results</h1>
+  <section class="typing-panel" data-role="typing-summary">
+    <h3>Typing summary</h3>
+    <div class="hint">Top apps by active typing time. Cells show time and approximate WPM.</div>
+    <div class="typing-summary-container"></div>
+  </section>
   <div id="summary"></div>
   <table id="trialTable">
     <thead></thead>
@@ -826,6 +869,85 @@ cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
     } catch (_) { /* silently ignore */ }
   }
 
+  function appLabel(bundleID) {
+    const known = {
+      'com.google.Chrome': 'Chrome',
+      'com.googlecode.iterm2': 'iTerm2',
+      'com.apple.Terminal': 'Terminal',
+      'com.apple.Notes': 'Notes',
+      'com.microsoft.VSCode': 'VS Code',
+      'com.todesktop.230313mzl4w4u92': 'Cursor',
+      'com.apple.finder': 'Finder',
+      'com.apple.MobileSMS': 'Messages',
+      'com.tinyspeck.slackmacgap': 'Slack',
+      'us.zoom.xos': 'Zoom',
+    };
+    if (known[bundleID]) return known[bundleID];
+    return (bundleID || 'unknown')
+      .replace(/^com\./, '')
+      .split('.')
+      .slice(-1)[0]
+      .replace(/[-_]/g, ' ');
+  }
+
+  function fmtDay(isoDay) {
+    const d = new Date(`${isoDay}T12:00:00`);
+    return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+
+  function fmtKeys(n) {
+    const k = n / 1000;
+    return `${k >= 1 ? Math.round(k) : k.toFixed(1)}k`;
+  }
+
+  function renderTypingSummary(summary) {
+    const apps = summary.apps || [];
+    const rows = summary.rows || [];
+    const maxMinutes = Math.max(1, ...rows.flatMap(row =>
+      apps.map(app => row.apps?.[app]?.activeMinutes || 0)
+    ));
+    const html = apps.length && rows.length
+      ? `<div class="typing-scroll">
+          <table class="typing-table">
+            <thead><tr>
+              <th>Day</th>
+              ${apps.map(app => `<th title="${escapeHtml(app)}">${escapeHtml(appLabel(app))}</th>`).join('')}
+              <th>Total keys</th>
+            </tr></thead>
+            <tbody>
+              ${rows.map(row => `
+                <tr>
+                  <td class="day">${escapeHtml(fmtDay(row.day))}</td>
+                  ${apps.map(app => {
+                    const cell = row.apps?.[app];
+                    if (!cell || cell.activeMinutes <= 0) return '<td class="muted">—</td>';
+                    const wpm = cell.wpm == null ? '—' : `${cell.wpm.toFixed(0)} wpm`;
+                    const delta = cell.wpmDelta;
+                    const wpmClass = delta == null ? 'wpm-flat' : delta > 0 ? 'wpm-fast' : delta < 0 ? 'wpm-slow' : 'wpm-flat';
+                    const fill = Math.round((cell.activeMinutes / maxMinutes) * 100);
+                    return `<td class="typing-cell" style="--time-fill:${fill}%">
+                      <strong>${cell.activeMinutes.toFixed(0)} min</strong>
+                      <span class="${wpmClass}">${wpm}</span>
+                      <span class="keys">${fmtKeys(cell.events)} keys</span>
+                    </td>`;
+                  }).join('')}
+                  <td class="typing-total">${fmtKeys(row.totalEvents || 0)}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`
+      : '<div class="empty">no typing logs yet</div>';
+    document.querySelectorAll('.typing-summary-container').forEach(el => { el.innerHTML = html; });
+  }
+
+  async function loadTypingSummary() {
+    try {
+      const resp = await fetch('/typing-summary');
+      if (!resp.ok) return;
+      renderTypingSummary(await resp.json());
+    } catch (_) { /* silently ignore */ }
+  }
+
   async function logActivity(panel) {
     const input = panel.querySelector('.activity-input');
     const text = input.value.trim();
@@ -903,10 +1025,12 @@ cd /Users/robbie/repos/cognitive-tests &amp;&amp; python3 server.py</pre>
   againBtn.addEventListener('click', () => {
     resultsEl.style.display = 'none';
     setupEl.style.display = 'block';
+    loadTypingSummary();
     loadActivities();
     loadSessions();
   });
 
+  loadTypingSummary();
   loadActivities();
   loadSessions();
 })();

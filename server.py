@@ -12,6 +12,8 @@ PORT = 8765
 REPO_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = REPO_DIR / "results"
 ACTIVITIES_FILE = RESULTS_DIR / "activities.jsonl"
+TYPING_LOGS_DIR = REPO_DIR / "typing-logs"
+TYPING_SUMMARY_APPS = ["com.googlecode.iterm2", "com.google.Chrome"]
 
 SAFE_TS_RE = re.compile(r"[^a-zA-Z0-9\-]")
 
@@ -181,6 +183,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._get_activities()
         if self.path.split("?", 1)[0] == "/sessions":
             return self._get_sessions()
+        if self.path.split("?", 1)[0] == "/typing-summary":
+            return self._get_typing_summary()
         return super().do_GET()
 
     def do_POST(self):
@@ -332,6 +336,87 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 })
         out.sort(key=lambda s: s["startedAt"])
         return self._json(200, {"sessions": out})
+
+    def _get_typing_summary(self):
+        # Approximate active typing time from inter-key gaps. This treats pauses
+        # longer than 10s as not-typing, which keeps "time" closer to typing
+        # bursts than foreground-app dwell time.
+        active_gap_ms = 10_000
+        text_kinds = {"alpha", "digit", "punctuation", "space"}
+        shortcut_mods = ("cmd", "ctrl", "alt")
+        buckets = {}
+        day_events = {}
+
+        if TYPING_LOGS_DIR.exists():
+            for path in sorted(TYPING_LOGS_DIR.glob("events-*.jsonl")):
+                for line in path.read_text().splitlines():
+                    try:
+                        event = json.loads(line)
+                    except Exception:
+                        continue
+                    app = event.get("app_bundle_id") or "unknown"
+                    wall_ms = event.get("wall_ms")
+                    if not isinstance(wall_ms, int):
+                        continue
+                    dt = datetime.fromtimestamp(wall_ms / 1000, tz=timezone.utc).astimezone()
+                    day = dt.strftime("%Y-%m-%d")
+                    day_events[day] = day_events.get(day, 0) + 1
+                    if app not in TYPING_SUMMARY_APPS:
+                        continue
+                    key = (day, app)
+                    bucket = buckets.setdefault(key, {
+                        "day": day,
+                        "app": app,
+                        "events": 0,
+                        "textKeys": 0,
+                        "activeMs": 0,
+                        "lastMs": None,
+                    })
+
+                    last_ms = bucket["lastMs"]
+                    if last_ms is not None:
+                        gap = wall_ms - last_ms
+                        if 0 < gap <= active_gap_ms:
+                            bucket["activeMs"] += gap
+                    bucket["lastMs"] = wall_ms
+                    bucket["events"] += 1
+
+                    mods = event.get("modifiers") or ""
+                    is_shortcut = any(mod in mods.split("+") for mod in shortcut_mods)
+                    if event.get("kind") in text_kinds and not event.get("is_repeat") and not is_shortcut:
+                        bucket["textKeys"] += 1
+
+        days = sorted(day_events)
+        previous_wpm = {app: None for app in TYPING_SUMMARY_APPS}
+        rows = []
+        for day in days:
+            cells = {}
+            for app in TYPING_SUMMARY_APPS:
+                bucket = buckets.get((day, app))
+                if not bucket:
+                    cells[app] = None
+                    continue
+                minutes = bucket["activeMs"] / 60000
+                wpm = (bucket["textKeys"] / 5) / minutes if minutes > 0 else None
+                rounded_wpm = round(wpm, 1) if wpm is not None else None
+                prev = previous_wpm[app]
+                cells[app] = {
+                    "activeMinutes": round(minutes),
+                    "wpm": rounded_wpm,
+                    "wpmDelta": round(rounded_wpm - prev, 1) if rounded_wpm is not None and prev is not None else None,
+                    "textKeys": bucket["textKeys"],
+                    "events": bucket["events"],
+                }
+                if rounded_wpm is not None:
+                    previous_wpm[app] = rounded_wpm
+            rows.append({"day": day, "apps": cells, "totalEvents": day_events[day]})
+        rows.reverse()
+
+        return self._json(200, {
+            "apps": TYPING_SUMMARY_APPS,
+            "rows": rows,
+            "activeGapSeconds": active_gap_ms // 1000,
+        })
 
     def _json(self, code, obj):
         payload = json.dumps(obj).encode("utf-8")
