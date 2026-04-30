@@ -25,9 +25,33 @@ rm ~/Library/LaunchAgents/com.robbie.cognitive-tests.plist
 
 Server logs: `~/Library/Logs/cognitive-tests.log`. Port: `8765` (localhost-only).
 
+## Passive typing logger
+
+The passive typing logger lives at `hammerspoon/typing-speed-logger.lua` and is intended to be loaded from Hammerspoon. It records metadata only: wall-clock milliseconds, the macOS event timestamp in nanoseconds since boot, key category, modifier category, active app bundle ID, and autorepeat status. It does not record characters, keycodes, window titles, document names, or URLs.
+
+Add this to `~/.hammerspoon/init.lua`:
+
+```lua
+TypingSpeedLogger = dofile("/Users/robbie/repos/cognitive-tests/hammerspoon/typing-speed-logger.lua")
+TypingSpeedLogger.start()
+```
+
+Then reload Hammerspoon. Generated logs go to `typing-logs/events-YYYY-MM-DD.jsonl`, which is gitignored.
+
+Useful Hammerspoon console checks:
+
+```lua
+TypingSpeedLogger.status()
+TypingSpeedLogger.flush()
+TypingSpeedLogger.stop()
+TypingSpeedLogger.start()
+```
+
+Hammerspoon needs Accessibility permission for the event tap. macOS secure input disables key event taps in password fields and similar contexts; `TypingSpeedLogger.status().secure_input_enabled` exposes that state.
+
 ## Tests
 
-Open <http://localhost:8765/cognitive-tests.html>. Both tests live on one page; a tab selector at the bottom of the setup form switches between them. The last-used tab is remembered via `localStorage`.
+Open <http://cognitive.localhost/> (proxied by Caddy → port `8765`). Both tests live on one page; a tab selector at the bottom of the setup form switches between them. The last-used tab is remembered via `localStorage`.
 
 If the page says "Local server not running," the LaunchAgent isn't up — run the `kickstart` command above.
 
