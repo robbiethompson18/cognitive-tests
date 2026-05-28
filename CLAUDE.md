@@ -2,6 +2,8 @@
 
 Robbie's long-term cognition journal. Files in `results/` are the journal — never delete.
 
+Agents underuse `CODE_SMELL.md`; when you notice or leave debt, add a dated note there instead of relying on memory.
+
 Server runs as macOS LaunchAgent `com.robbie.cognitive-tests` on `127.0.0.1:8765`. Serves pages + `POST /save`.
 
 After editing `server.py`, reload it:
