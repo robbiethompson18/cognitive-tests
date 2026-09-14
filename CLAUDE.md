@@ -1,5 +1,7 @@
 # cognitive-tests
 
+@~/.claude/personal-repo-rules.md
+
 Robbie's long-term cognition journal. Files in `results/` are the journal — never delete.
 
 Agents underuse `CODE_SMELL.md`; when you notice or leave debt, add a dated note there instead of relying on memory.
