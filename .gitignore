@@ -3,3 +3,6 @@
 __pycache__/
 .claude/settings.local.json
 typing-logs/
+
+# Machine-local agent instructions, imported by the root AGENTS.md
+AGENTS.local.md

@@ -33,3 +33,11 @@ Sessions before 2026-04-22, or those flagged with a `hardware` field indicating 
 
 - Watch for practice effects when sessions are back-to-back — the later session is biased faster.
 - Single-session p-values are suggestive, not definitive. Cross-day replication beats one big n.
+
+## Local instructions
+
+Machine-local, uncommitted instructions go in `AGENTS.local.md` beside this file (gitignored).
+Claude Code loads it through the import on the last line. Codex and other agents don't expand
+imports: read that file yourself if it exists.
+
+@AGENTS.local.md
